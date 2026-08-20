@@ -657,7 +657,11 @@ class AgentWorkflow:
         ):
             judge_context = dict(state.get("context", {}) or {})
             judge_context["mcp_results"] = state.get("mcp_results", [])
-            judge_context["evidence"] = state.get("mcp_results", []) or judge_context.get("evidence")
+            relevant_transaction_evidence = list(state.get("relevant_transaction_evidence") or [])
+            judge_context["transaction_evidence"] = relevant_transaction_evidence
+            current_evidence = list(state.get("mcp_results", []) or [])
+            current_evidence.extend(relevant_transaction_evidence)
+            judge_context["evidence"] = current_evidence or judge_context.get("evidence")
             judge_context["route"] = state.get("route")
             judge_context["intent"] = state.get("intent")
             # Judge sampling must see the finalized transaction state. These
@@ -803,6 +807,7 @@ class AgentWorkflow:
                     "judges": state.get("judge_results", []),
                     "mcp_tools": state.get("mcp_tools", []),
                     "mcp_results": state.get("mcp_results", []),
+                    "transaction_evidence": state.get("relevant_transaction_evidence", []),
                 },
             )
 

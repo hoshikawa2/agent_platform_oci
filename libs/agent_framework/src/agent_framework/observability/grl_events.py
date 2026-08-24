@@ -1,9 +1,14 @@
-GRL_START = "GRL.001"
-GRL_ALLOW = "GRL.002"
-GRL_SANITIZE = "GRL.003"
-GRL_BLOCK = "GRL.004"
-GRL_RETRY = "GRL.005"
-GRL_HANDOVER = "GRL.006"
-GRL_OBSERVE = "GRL.007"
-GRL_FAIL_CLOSED = "GRL.008"
-GRL_FINAL = "GRL.009"
+"""Semantic guardrail observability event names.
+
+Numeric/customer-facing taxonomies must be supplied by
+ObservabilityCodeMapper configuration and never embedded in the framework core.
+"""
+GUARDRAIL_EXECUTION_STARTED = "guardrail.execution.started"
+GUARDRAIL_ALLOW = "guardrail.result.allow"
+GUARDRAIL_SANITIZE = "guardrail.result.sanitize"
+GUARDRAIL_BLOCK = "guardrail.result.block"
+GUARDRAIL_RETRY = "guardrail.result.retry"
+GUARDRAIL_HANDOVER = "guardrail.result.handover"
+GUARDRAIL_OBSERVE = "guardrail.result.observe"
+GUARDRAIL_FAIL_CLOSED = "guardrail.result.fail_closed"
+GUARDRAIL_EXECUTION_COMPLETED = "guardrail.execution.completed"

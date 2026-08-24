@@ -33,7 +33,7 @@ class Settings(BaseSettings):
     LLM_REASONING_ENABLED: Literal['auto','true','false'] = 'auto'
     LLM_REASONING_EFFORT: str | None = None
 
-    OCI_GENAI_BASE_URL: str = 'https://inference.generativeai.sa-saopaulo-1.oci.oraclecloud.com/openai/v1'
+    OCI_GENAI_BASE_URL: str = ''
     OCI_GENAI_MODEL: str = 'openai.gpt-4.1'
     OCI_GENAI_API_KEY: str | None = None
     OCI_GENAI_PROJECT_OCID: str | None = None
@@ -45,7 +45,7 @@ class Settings(BaseSettings):
     OCI_CONFIG_FILE: str = '~/.oci/config'
     OCI_PROFILE: str = 'DEFAULT'
     OCI_COMPARTMENT_ID: str | None = None
-    OCI_REGION: str = 'sa-saopaulo-1'
+    OCI_REGION: str = ''
     OCI_GENAI_ENDPOINT: str | None = None
     OCI_EMBEDDING_ENDPOINT: str | None = None
 
@@ -123,7 +123,7 @@ class Settings(BaseSettings):
     LANGFUSE_SECRET_KEY: str | None = None
     LANGFUSE_HOST: str = 'https://cloud.langfuse.com'
     MODEL_PRICES_JSON: str | None = None
-    USD_BRL_RATE: str = '5.0'
+    USD_BRL_RATE: str | None = None
     ENABLE_OTEL: bool = False
     OTEL_EXPORTER_OTLP_ENDPOINT: str | None = None
     OTEL_SERVICE_NAME: str = 'ai-agent-template'
@@ -134,19 +134,26 @@ class Settings(BaseSettings):
 
     ENABLE_ANALYTICS: bool = False
     ANALYTICS_PROVIDERS: str = 'oci_streaming'
+    # Framework compatibility registry is loaded by default so legacy agents can
+    # adopt a newer framework without changing their observability/guardrail behavior.
+    OBSERVABILITY_DEFAULT_MAPPING_ENABLED: bool = True
+    OBSERVABILITY_DEFAULT_MAPPING_PATH: str | None = None
+    # Optional agent/deployment overlay applied on top of the framework defaults.
+    OBSERVABILITY_CODE_MAPPING_ENABLED: bool = False
+    OBSERVABILITY_CODE_MAPPING_PATH: str | None = None
     GCP_PUBSUB_TOPIC_PATH: str | None = None
     AGENT_PUBSUB_TOPIC: str | None = None
     GCP_PROJECT_ID: str | None = None
     GCP_PUBSUB_TOPIC: str | None = None
     GCP_PUBSUB_TIMEOUT_SECONDS: float = 30.0
-    # flat = TIM/Data canonical contract. legacy/envelope keeps the old framework wrapper.
+    # Payload shape is a transport concern. Domain-specific adapters must be selected by the embedding application.
     PUBSUB_PAYLOAD_MODE: Literal['flat','legacy','envelope','wrapped'] = 'flat'
     # Match the old Observer behavior: NOC.* goes to OTel Logs, not Pub/Sub.
     PUBSUB_EXCLUDE_NOC: bool = True
 
-    # Automatic TIM/Data Pub/Sub sequence generation.
+    # Automatic Pub/Sub sequence generation.
     # auto: Redis if configured; otherwise MongoDB if configured; otherwise memory fallback.
-    # mongodb: atomic find_one_and_update/$inc, matching the legacy TIM Observer behavior.
+    # mongodb: atomic find_one_and_update/$inc.
     PUBSUB_SEQUENCE_ENABLED: bool = True
     PUBSUB_SEQUENCE_PROVIDER: Literal['auto','redis','mongodb','mongo','memory','none'] = 'auto'
     PUBSUB_SEQUENCE_REDIS_URL: str | None = None

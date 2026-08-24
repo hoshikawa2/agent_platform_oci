@@ -33,6 +33,7 @@ from .context import (
 )
 from .event_bus import TelemetryEventBus
 from .otel import OpenTelemetryProvider
+from .code_mapper import create_observability_code_mapper
 
 logger = logging.getLogger("agent_framework.telemetry")
 
@@ -317,6 +318,7 @@ def _utc_iso_ms() -> str:
 class Telemetry:
     def __init__(self, settings):
         self.settings = settings
+        self.code_mapper = create_observability_code_mapper(settings)
         self.langfuse = None
         # Langfuse SDK v4 exposes propagate_attributes as a module-level
         # context manager (from langfuse import propagate_attributes), not as
@@ -382,6 +384,7 @@ class Telemetry:
         """Cria span correlacionado em logs, Langfuse e OpenTelemetry."""
         start = time.time()
         attrs = context_metadata(attrs)
+        name, attrs = self.code_mapper.normalize_name(name, attrs)
         attrs.setdefault("_span_name", name)
         is_root_span = bool(attrs.get("_root_span")) or name == "agent.gateway_message"
         if self.is_compact_mode() and is_root_span and not attrs.get("parent_observation_id"):
@@ -508,6 +511,9 @@ class Telemetry:
             except Exception: logger.debug("Falha ao fechar span OTEL", exc_info=True)
 
     async def event(self, name: str, payload: dict[str, Any] | None = None, *, kind: str = "event"):
+        name, payload, mapping_metadata = self.code_mapper.normalize_payload(name, payload, None)
+        if mapping_metadata:
+            payload = {**payload, **mapping_metadata}
         payload = context_metadata(payload or {})
         logger.info("event %s %s", name, _safe(payload))
         await self.event_bus.publish(name, payload, kind=kind)
@@ -557,6 +563,7 @@ class Telemetry:
         model_parameters: dict[str, Any] | None = None,
     ):
         metadata = context_metadata(metadata or {})
+        name, metadata = self.code_mapper.normalize_name(name, metadata)
         # Keep the actual LLM model visible both in Langfuse's generation.model field
         # and in metadata for filtering/debugging across SDK versions.
         metadata.setdefault("model", model)
@@ -750,6 +757,20 @@ class Telemetry:
 
     def _start_observation(self, **kwargs):
         if not self.is_enabled(): return None
+
+        # Final normalization boundary for every Langfuse observation created
+        # through Telemetry.  Callers normally normalize in span()/generation_span(),
+        # but keeping the contract here prevents future/direct internal call sites
+        # from bypassing OBSERVABILITY_CODE_MAPPING.
+        raw_name = kwargs.get("name")
+        if raw_name is not None:
+            mapped_name, mapped_metadata = self.code_mapper.normalize_name(
+                str(raw_name),
+                kwargs.get("metadata") if isinstance(kwargs.get("metadata"), dict) else {},
+            )
+            kwargs["name"] = mapped_name
+            kwargs["metadata"] = mapped_metadata
+
         if hasattr(self.langfuse, "start_as_current_observation"):
             clean = {k: v for k, v in kwargs.items() if v is not None and k in _LANGFUSE_START_OBSERVATION_KWARGS}
             if "as_type" in clean:

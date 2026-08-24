@@ -3,6 +3,8 @@ from __future__ import annotations
 import json
 import hashlib
 import logging
+import asyncio
+import inspect
 from pathlib import Path
 from typing import Any
 
@@ -402,7 +404,20 @@ class JudgePipeline:
             max_context_chars = int(spec.get('max_context_chars') or self.config.get('max_context_chars') or 12000)
             fallback_on_block = _truthy(spec.get('fallback_on_block'), global_fallback)
 
-            if judge_type in {'deterministic', 'deterministic_quality'} and code in {'response_quality', 'quality'}:
+            if judge_type == 'external':
+                from agent_framework.extensions import instantiate_external
+                class_path = str(spec.get('class') or spec.get('class_path') or '').strip()
+                kwargs = dict(spec.get('kwargs') or {})
+                kwargs.setdefault('threshold', threshold) if threshold is not None else None
+                kwargs.setdefault('profile_name', profile)
+                kwargs.setdefault('fail_closed', fail_closed)
+                kwargs.setdefault('max_context_chars', max_context_chars)
+                kwargs.setdefault('fallback_on_block', fallback_on_block)
+                judge = instantiate_external(class_path, kwargs=kwargs, injected={'llm': llm, 'settings': self.settings})
+                if code:
+                    judge.name = code
+                built.append(judge)
+            elif judge_type in {'deterministic', 'deterministic_quality'} and code in {'response_quality', 'quality'}:
                 built.append(ResponseQualityJudge(threshold=threshold or 0.7))
             elif judge_type in {'deterministic', 'deterministic_groundedness'} and code == 'groundedness':
                 built.append(GroundednessJudge(threshold=threshold or 0.6))
@@ -486,7 +501,18 @@ class JudgePipeline:
                 bucket = int(digest[:8], 16) / 0xFFFFFFFF
                 if bucket >= self.sample_rate:
                     return []
-        return [await j.evaluate(question, answer, ctx) for j in self.judges]
+        async def _evaluate(judge):
+            evaluate = judge.evaluate
+            if inspect.iscoroutinefunction(evaluate):
+                return await evaluate(question, answer, ctx)
+            result = await asyncio.to_thread(evaluate, question, answer, ctx)
+            if inspect.isawaitable(result):
+                return await result
+            return result
+
+        # Native and external judges share the same concurrent execution regime.
+        # asyncio.gather preserves configured order in the returned list.
+        return list(await asyncio.gather(*(_evaluate(j) for j in self.judges)))
 
 
 

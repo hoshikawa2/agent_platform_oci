@@ -19,6 +19,7 @@ from typing import Any, Iterable, Sequence
 from .base import RailDecision as LegacyRailDecision
 from .rail_action import RailAction
 from .rail_result import RailResult
+from agent_framework.observability.code_mapper import ObservabilityCodeMapper, create_observability_code_mapper
 
 logger = logging.getLogger("agent_framework.guardrails.parallel_executor")
 
@@ -63,12 +64,14 @@ class ParallelRailExecutor:
         fail_closed: bool = True,
         observer: Any | None = None,
         stage: str = "guardrail",
+        observability_mapper: ObservabilityCodeMapper | None = None,
     ) -> None:
         self.fail_fast = fail_fast
         self.terminal_actions = terminal_actions or TERMINAL_ACTIONS
         self.fail_closed = fail_closed
         self.observer = observer
         self.stage = stage
+        self.observability_mapper = observability_mapper or create_observability_code_mapper()
 
     async def run(
         self,
@@ -89,7 +92,7 @@ class ParallelRailExecutor:
             return execution
 
         visible_rails = [self._code(r) for r in rail_list if not self._is_suppressed_legacy_code(self._code(r))]
-        await self._emit_grl("001", {"stage": current_stage, "rails": visible_rails}, ctx)
+        await self._emit_semantic("guardrail.execution.started", {"stage": current_stage, "rails": visible_rails}, ctx)
 
         tasks: dict[asyncio.Task[RailResult], Any] = {
             asyncio.create_task(self._run_one(rail, text, ctx, current_stage), name=f"rail:{self._code(rail)}"): rail
@@ -160,8 +163,8 @@ class ParallelRailExecutor:
                     execution.terminal_result = result
                     break
 
-        await self._emit_grl(
-            "009",
+        await self._emit_semantic(
+            "guardrail.execution.completed",
             {
                 "stage": current_stage,
                 "result_count": len(execution.results),
@@ -188,10 +191,15 @@ class ParallelRailExecutor:
             },
         )
         try:
-            raw = rail.evaluate(text, context)
-            if inspect.isawaitable(raw):
-                raw = await raw
-            result = self._normalize(raw, code=code)
+            evaluate = rail.evaluate
+            if inspect.iscoroutinefunction(evaluate):
+                raw = await evaluate(text, context)
+            else:
+                # Agent-owned synchronous rails must not block the event loop.
+                raw = await asyncio.to_thread(evaluate, text, context)
+                if inspect.isawaitable(raw):
+                    raw = await raw
+            result = self._apply_policy(self._normalize(raw, code=code), rail)
             await self._emit_rail_event(
                 "completed",
                 result.code or code,
@@ -251,13 +259,8 @@ class ParallelRailExecutor:
                 # metadata indica algum achado, senão ALLOW.
                 action = RailAction.OBSERVE if raw.metadata else RailAction.ALLOW
             else:
-                normalized_code = (raw.code or code or "").upper()
-                if normalized_code in {"REVPREC", "CMP", "SCO", "GND"}:
-                    action = RailAction.RETRY
-                elif normalized_code in {"HANDOVER", "ATH", "HUMAN"}:
-                    action = RailAction.HANDOVER
-                else:
-                    action = RailAction.BLOCK
+                requested_action = str((raw.metadata or {}).get("terminal_action") or "").strip().lower()
+                action = self._action_from_name(requested_action, default=RailAction.BLOCK)
             return RailResult(
                 code=raw.code or code,
                 action=action,
@@ -284,27 +287,45 @@ class ParallelRailExecutor:
     async def _emit_result(self, result: RailResult, stage: str, context: dict[str, Any]) -> None:
         if self._is_suppressed_legacy_code(result.code):
             return
-        event_code = {
-            RailAction.ALLOW: "002",
-            RailAction.SANITIZE: "003",
-            RailAction.BLOCK: "004",
-            RailAction.RETRY: "005",
-            RailAction.HANDOVER: "006",
-            RailAction.OBSERVE: "007",
-        }.get(result.action, "007")
         payload = {
-            "stage": stage,
-            "rail_code": result.code,
-            "code": result.code,
-            "action": result.action.value,
-            "allowed": result.action in ALLOW_ACTIONS,
-            "approved": result.action in ALLOW_ACTIONS,
-            "reason": result.reason,
-            "metadata": result.metadata,
-            "component": "guardrail",
+            "stage": stage, "rail_code": result.code, "code": result.code,
+            "action": result.action.value, "allowed": result.action in ALLOW_ACTIONS,
+            "approved": result.action in ALLOW_ACTIONS, "reason": result.reason,
+            "metadata": result.metadata, "component": "guardrail",
         }
-        await self._emit_grl(event_code, payload, context)
-        await self._emit_named_grl(result.code, payload, context)
+        await self._emit_semantic(f"guardrail.result.{result.action.value}", payload, context)
+        await self._emit_named_guardrail(result.code, payload, context)
+
+    def _action_from_name(self, value: str, *, default: RailAction) -> RailAction:
+        try:
+            return RailAction(str(value).strip().lower()) if value else default
+        except Exception:
+            return default
+
+    def _apply_policy(self, result: RailResult, rail: Any) -> RailResult:
+        policy = dict(getattr(rail, "_guardrail_policy", {}) or {})
+        if result.action == RailAction.BLOCK:
+            # Precedence: rail metadata/explicit action was already normalized;
+            # then agent YAML on_deny; then shared observability contract registry;
+            # finally BLOCK remains the fail-safe default.
+            configured = policy.get("on_deny")
+            if isinstance(configured, dict):
+                configured = configured.get("action")
+            if configured:
+                result.action = self._action_from_name(str(configured), default=result.action)
+            if result.action == RailAction.BLOCK:
+                mapped_action = self.observability_mapper.action_for(result.code)
+                if mapped_action:
+                    result.action = self._action_from_name(mapped_action, default=result.action)
+                    if isinstance(result.metadata, dict):
+                        result.metadata.setdefault("action_source", "observability_mapping")
+        remediation = policy.get("on_block") or policy.get("remediation")
+        if not remediation:
+            remediation = self.observability_mapper.remediation_for(result.code)
+        if remediation and isinstance(result.metadata, dict):
+            result.metadata.setdefault("remediation", remediation)
+            result.metadata.setdefault("remediation_source", "rail_policy" if (policy.get("on_block") or policy.get("remediation")) else "observability_mapping")
+        return result
 
     async def _emit_rail_event(
         self,
@@ -338,27 +359,19 @@ class ParallelRailExecutor:
         code = str(rail_code or "").strip().upper()
         return code in {"LEGACY_OUTPUT_GUARDRAIL", "LEGACY_OUTPUT_GUARDRAILS", "LLM_GUARDRAIL", "LLM_GRL"}
 
-    async def _emit_named_grl(self, rail_code: str, payload: dict[str, Any], context: dict[str, Any]) -> None:
+    async def _emit_named_guardrail(self, rail_code: str, payload: dict[str, Any], context: dict[str, Any]) -> None:
         if not self.observer:
             return
-        code = str(rail_code or "").strip().upper()
+        code = str(rail_code or "").strip().lower()
         if not code or self._is_suppressed_legacy_code(code):
             return
-        try:
-            if hasattr(self.observer, "emit_grl"):
-                await self.observer.emit_grl(code, {**context, **payload, "rail_code": code, "code": code}, component="parallel_rail_executor")
-            else:
-                await self.observer.emit(f"GRL.{code}", {**context, **payload, "rail_code": code, "code": code}, metadata={"component": "parallel_rail_executor"})
-        except Exception:
-            logger.debug("parallel executor named GRL emit failed code=%s", code, exc_info=True)
+        await self._emit_semantic(f"guardrail.{code}", {**payload, "rail_code": str(rail_code).upper()}, context)
 
-    async def _emit_grl(self, code: str, payload: dict[str, Any], context: dict[str, Any]) -> None:
+    async def _emit_semantic(self, event_type: str, payload: dict[str, Any], context: dict[str, Any]) -> None:
         if not self.observer:
             return
         try:
-            if hasattr(self.observer, "emit_grl"):
-                await self.observer.emit_grl(code, {**context, **payload}, component="parallel_rail_executor")
-            else:
-                await self.observer.emit(f"GRL.{code}", {**context, **payload}, metadata={"component": "parallel_rail_executor"})
+            await self.observer.emit(event_type, {**context, **payload}, metadata={"component": "parallel_rail_executor"})
         except Exception:
-            logger.debug("parallel executor emit failed code=%s", code, exc_info=True)
+            logger.debug("parallel executor semantic emit failed event=%s", event_type, exc_info=True)
+

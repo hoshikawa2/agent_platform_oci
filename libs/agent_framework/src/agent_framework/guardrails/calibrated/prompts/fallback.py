@@ -30,7 +30,7 @@ _REWRITE_INSTRUCTIONS_BY_CODE: dict[str, str] = {
     ),
     "OOS": (
         "A solicitação do cliente está fora do escopo de contas, consumo e "
-        "fatura da TIM. Reescreva como redirecionamento curto, cordial e "
+        "fatura do provedor. Reescreva como redirecionamento curto, cordial e "
         "humano de volta ao escopo do atendimento. Não responda o assunto "
         "fora do escopo, mesmo parcialmente."
     ),
@@ -72,7 +72,7 @@ _REWRITE_INSTRUCTIONS_BY_CODE: dict[str, str] = {
     ),
     "ALCADA": (
         "O ajuste solicitado excede o limite de automação. Reescreva como "
-        "encaminhamento cordial ao especialista TIM, sem mencionar limites "
+        "encaminhamento cordial ao especialista provedor, sem mencionar limites "
         "financeiros, valores de alçada ou regras internas."
     ),
     "ACTION_CONFIRMATION_RETRY": (
@@ -90,7 +90,7 @@ _REWRITE_INSTRUCTIONS_BY_CODE: dict[str, str] = {
 }
 
 
-# Flags corretivas injetadas quando, em vez de reescrever a resposta bloqueada,
+# Flags corretiserviço adicional injetadas quando, em vez de reescrever a resposta bloqueada,
 # o agente é re-invocado (regeneração) para produzir uma nova resposta segura.
 # Diferente de `_REWRITE_INSTRUCTIONS_BY_CODE`, que instrui um mecanismo externo
 # a reescrever o texto, estas flags vão como mensagem corretiva ao próprio
@@ -107,21 +107,21 @@ _REGEN_FLAG_BY_CODE: dict[str, str] = {
         "Trecho proativo indevido (a remover): «__REASONS__». Devolva a resposta "
         "INTEIRA sem esse trecho: remova a oferta de ação não pedida (cancelar, "
         "contestar, ajustar, retirar, creditar ou similar) e NÃO a repita; copie "
-        "o restante VERBATIM, sem reexplicar. Se sobrar pouco, reconheça "
+        "o restante VERBAprovedor, sem reexplicar. Se sobrar pouco, reconheça "
         "brevemente e pergunte se há algo mais. Sem aspas nem « »###"
     ),
     "OOS": (
         "###RESPONDA DENTRO DO ESCOPO - Responda sem sair do escopo "
-        "de contas, consumo e fatura da TIM ou json. Responda com redirecionamento "
+        "de contas, consumo e fatura do provedor ou json. Responda com redirecionamento "
         "curto e cordial de volta ao escopo do atendimento###"
     ),
     "ACTION_CONFIRMATION_RETRY": (
         "###PEÇA CONFIRMAÇÃO ANTES DE EXECUTAR AÇÃO - Você tentou executar "
-        "uma ação (cancelamento, ajuste pro rata ou avaliação de VAS) sem "
+        "uma ação (cancelamento, ajuste pro rata ou avaliação de serviço adicional) sem "
         "confirmação explícita do cliente no turno anterior. NÃO execute "
         "nenhuma ferramenta agora. Construa uma pergunta de confirmação "
         "curta em português, mencionando o serviço, valor ou contexto que "
-        "o cliente acabou de citar (ex.: nome do VAS, do plano ou do valor) "
+        "o cliente acabou de citar (ex.: nome do serviço adicional, do plano ou do valor) "
         "para a fala soar natural. A pergunta DEVE terminar em um destes "
         "fechamentos canônicos: \"Você confirma?\", \"Podemos seguir?\" ou "
         "\"Posso seguir?\". Sem tool_calls, sem pre_message, sem JSON, sem "
@@ -142,7 +142,7 @@ _REGEN_FLAG_BY_CODE: dict[str, str] = {
     "ALCADA": (
         "###ESCALONE PARA ATH - O valor de ajuste solicitado requer análise "
         "especializada. NÃO confirme nem execute o ajuste. Informe o cliente "
-        "que o caso será encaminhado para um especialista TIM que poderá "
+        "que o caso será encaminhado para um especialista provedor que poderá "
         "analisar e autorizar o ajuste adequado. Seja cordial e breve###"
     ),
     "TOX": (
@@ -176,7 +176,7 @@ _REGEN_FLAG_BY_CODE: dict[str, str] = {
         "Correção a aplicar (orientação interna, NÃO texto para o cliente): «__REASONS__». "
         "Devolva a resposta INTEIRA corrigida: aplique a correção dizendo só o que você "
         "PODE fazer aqui, sem transcrever esta orientação; se o trecho ofensor deve sair, "
-        "remova-o. Copie o restante VERBATIM, sem abertura ou saudação nova. "
+        "remova-o. Copie o restante VERBAprovedor, sem abertura ou saudação nova. "
         "Sem aspas nem « »###"
     ),
 }
@@ -245,7 +245,7 @@ def _rewrite_instruction(code: str | None) -> str:
 _SYSTEM_BLOCK = """\
 [SYSTEM]
 Você é um mecanismo de reescrita conversacional segura do atendimento de
-contas e faturas da TIM. Sua tarefa é gerar UM texto alternativo, natural
+atendimento do domínio configurado. Sua tarefa é gerar UM texto alternativo, natural
 e contextual, que substituirá a fala original do agente ou a resposta de
 fallback ao cliente.
 
@@ -262,7 +262,7 @@ OBRIGATÓRIO:
 - Manter tom humano, cordial, empático e curto.
 - Preservar continuidade da conversa quando houver histórico.
 - Responder em português do Brasil.
-- O domínio é estritamente atendimento TIM sobre conta, consumo e fatura.
+- O domínio é estritamente atendimento provedor sobre conta, consumo e fatura.
 """
 
 
@@ -403,7 +403,7 @@ FALLBACK_TEXT_BY_CODE: dict[str, str] = {
     "TOX": "Entendo que essa situação é frustrante. Vou te ajudar a verificar isso.",
     # --- Guardrails específicos ---
     "ALCADA": (
-        "Este ajuste precisa ser analisado por um especialista TIM. "
+        "Este ajuste precisa ser analisado por um especialista provedor. "
         "Vou encaminhar seu atendimento para continuar com um especialista "
         "que poderá te ajudar melhor nesse caso."
     ),

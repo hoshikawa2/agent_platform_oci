@@ -20,7 +20,7 @@ from .rails import (
 
 
 class CustomRails:
-    """Ponto de extensão para agentes TIM.
+    """Ponto de extensão para agentes de domínio.
 
     Subclasses implementam configure() e registram rails específicos com add().
     O bundle mínimo é carregado por padrão para manter piso de segurança.

@@ -1,4 +1,4 @@
-"""Guardrails de Supervisao TIM (extensao do agent_framework).
+"""Guardrails de supervisão calibrados (extensão calibrada do agent_framework).
 
 Padrao de uso:
 
@@ -30,7 +30,7 @@ Padrao de uso:
 
 Rails ativos:
 - MSK — input/output sanitize; mascara PII antes do LLM e na resposta final.
-- OOS — input rail; bloqueia mensagens fora do escopo de contas/faturas TIM.
+- OOS — input rail; bloqueia mensagens fora do escopo de domínio de atendimento configurado.
 - AOFERTA (extensao local) — output rail; supervisor LLM contra oferta proativa.
 - REVPREC (extensao local) — output rail contra promessa operacional futura;
   prompt em prompts/revprec.py, routing via GuardrailLLMClient.
@@ -39,7 +39,7 @@ Rails ativos:
 Conformidade:
 - RailResult eh importado de agent_framework.guardrails_old.nemo.models (mesma estrutura).
 - USE_MOCK_LLM env var respeitada (mesmo nome/default da lib).
-- Multi-provider via TIM_LLM_PROVIDER (oci/openai/groq/...) para AOFERTA e
+- Multi-provider via LLM_PROVIDER (oci/openai/groq/...) para AOFERTA e
   TOXOUT atraves de agent_framework.llm.providers.create_llm.
 """
 from .input_size import verificar_tamanho_input

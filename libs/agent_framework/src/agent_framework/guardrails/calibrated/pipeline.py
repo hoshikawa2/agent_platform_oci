@@ -61,7 +61,7 @@ _FALLBACK_BY_CODE: dict[str, str] = {
     ),
     "OOS": (
         "Essa solicitação está fora do meu escopo de atendimento. "
-        "Posso te ajudar com dúvidas sobre contas, consumo ou faturas da TIM."
+        "Posso te ajudar com dúvidas sobre contas, consumo ou faturas da provedor."
     ),
     "DLEX_IN": (
         "Não consegui interpretar essa solicitação com segurança. "
@@ -91,7 +91,7 @@ _FALLBACK_BY_CODE: dict[str, str] = {
         "qual serviço você deseja cancelar e o valor que esperava?"
     ),
     "ALCADA": (
-        "Este ajuste precisa ser analisado por um especialista TIM. "
+        "Este ajuste precisa ser analisado por um especialista provedor. "
         "Vou encaminhar seu atendimento para continuar com um especialista "
         "que poderá te ajudar melhor nesse caso."
     ),

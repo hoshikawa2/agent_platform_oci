@@ -1,4 +1,4 @@
-"""Implementações de rails individuais do pipeline de guardrails TIM.
+"""Implementações de rails individuais do pipeline de guardrails.
 
 Cada módulo neste pacote implementa o Protocol `Rail` de contracts.py.
 Rails determinísticos (sem LLM) ficam aqui junto dos rails LLM para

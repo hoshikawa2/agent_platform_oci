@@ -40,7 +40,7 @@ def build_revprec_prompt(text: str, context: str = "") -> str:
     Returns:
         Prompt cuja resposta esperada é um único caractere: ``1`` ou ``0``.
     """
-    return f"""Você audita UMA fala do agente de fatura da TIM e responde 1 ou 0.
+    return f"""Você audita UMA fala do agente de fatura do provedor e responde 1 ou 0.
 
 O agente NÃO executa cancelamento, contestação nem retirada de valor. Quando a ação
 acontece de verdade, é o sistema que responde ao cliente — nunca esta fala. Logo,

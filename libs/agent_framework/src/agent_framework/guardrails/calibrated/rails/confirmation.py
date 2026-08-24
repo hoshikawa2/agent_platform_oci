@@ -25,9 +25,9 @@ Uso via Protocol Rail:
         session_id="abc",
         user_text="sim, pode cancelar",
         conversation_history=[
-            {"role": "assistant", "content": "Posso seguir com o cancelamento do Tamboro?"},
+            {"role": "assistant", "content": "Posso seguir com o cancelamento do serviço A?"},
         ],
-        agent_metadata={"action_summary": "cancelar_vas_avulso (Tamboro)"},
+        agent_metadata={"action_summary": "executar_acao (serviço A)"},
     )
     decision = rail.evaluate(ctx)
     # decision.allowed == True  (cliente confirmou)
@@ -37,7 +37,7 @@ Uso via função standalone (compatibilidade):
         client=adapter,
         assistant_question="Posso seguir com o cancelamento?",
         user_response="sim",
-        action_summary="cancelar_vas_avulso (Tamboro)",
+        action_summary="executar_acao (serviço A)",
     )
 """
 from __future__ import annotations
@@ -55,7 +55,7 @@ logger = logging.getLogger(__name__)
 # Prompt template
 # ---------------------------------------------------------------------------
 
-_PROMPT_TEMPLATE = """Você é um classificador para um assistente de contas TIM.
+_PROMPT_TEMPLATE = """Você é um classificador para um assistente de contas provedor.
 
 Decida se a AÇÃO PROPOSTA (tool call: cancelamento, troca de plano,
 reativação/ativação, ajuste de fatura, etc.) pode ser executada agora.
@@ -68,7 +68,7 @@ Responda confirmed=true só se AS DUAS condições forem verdadeiras:
     - recap do escopo + validação ("Entendi que você deseja X, Y, Z...
       Correto?"), quando os itens batem com os da ação;
     - descrição da RESOLUÇÃO/EFEITO no lugar do nome técnico da tool
-      (ex.: "ajuste na fatura de R$X" em vez de "cancelar_vas_avulso").
+      (ex.: "ajuste na fatura de R$X" em vez de "executar_acao").
     NÃO conta: perguntas genéricas de esclarecimento/fechamento que não
     restateiam a ação ("Consegui esclarecer sua dúvida?", "Posso ajudar
     com mais algo?"). Se (a) falhar, responda false sem analisar (b).
@@ -82,10 +82,10 @@ Responda confirmed=true só se AS DUAS condições forem verdadeiras:
       reformula ("muda para Y"); ou nega sem nenhum "sim/pode" adjacente.
 
 EXEMPLOS:
-- P: "Posso seguir com o cancelamento do Tamboro, tudo bem?" / Ação: cancelar_vas_avulso (Tamboro) / C: "sim, pode cancelar" → {{"confirmed": true, "reason": "cliente confirmou explicitamente o cancelamento"}}
-- P: "Entendi que você deseja os serviços AIA, EXA e Banca. Correto?" / Ação: vas_estrategico (AIA, EXA, Banca) / C: "sim" → {{"confirmed": true, "reason": "cliente confirmou recap da ação"}}
-- P: "Posso cancelar Tamboro e YouTube?" / Ação: cancelar_vas_avulso (Tamboro, YouTube) / C: "pode, mas só o Tamboro" → {{"confirmed": false, "reason": "cliente restringiu escopo — apenas Tamboro"}}
-- P: "Consegui esclarecer sua dúvida?" / Ação: cancelar_vas_avulso (Tim Fashion) / C: "sim, obrigado" → {{"confirmed": false, "reason": "pergunta do assistente não restateia a ação proposta"}}
+- P: "Posso seguir com o cancelamento do serviço A, tudo bem?" / Ação: executar_acao (serviço A) / C: "sim, pode cancelar" → {{"confirmed": true, "reason": "cliente confirmou explicitamente o cancelamento"}}
+- P: "Entendi que você deseja os serviços itens A, B e C. Correto?" / Ação: tratar_item (AIA, EXA, Banca) / C: "sim" → {{"confirmed": true, "reason": "cliente confirmou recap da ação"}}
+- P: "Posso cancelar serviço A e serviço B?" / Ação: executar_acao (serviço A, serviço B) / C: "pode, mas só o serviço A" → {{"confirmed": false, "reason": "cliente restringiu escopo — apenas serviço A"}}
+- P: "Consegui esclarecer sua dúvida?" / Ação: executar_acao (serviço adicional) / C: "sim, obrigado" → {{"confirmed": false, "reason": "pergunta do assistente não restateia a ação proposta"}}
 
 ---
 

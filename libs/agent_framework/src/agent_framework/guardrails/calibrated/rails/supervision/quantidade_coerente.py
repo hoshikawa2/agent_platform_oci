@@ -4,7 +4,7 @@ Detecta quando a quantidade de itens cancelados difere significativamente
 da quantidade de itens que o cliente mencionou na conversa.
 
 Caso típico: cliente reclamou de 1 serviço mas o agente cancelou 3 —
-ou cliente mencionou "esse serviço" e o agente cancelou todos os VAS.
+ou cliente mencionou "esse serviço" e o agente cancelou todos os serviço adicional.
 
 Implementa o Protocol ``Rail`` de contracts.py (AT-06.3).
 """
@@ -33,33 +33,33 @@ explícita para o excedente, É violação."""
 
 _EXEMPLOS = """\
 Exemplo 1 — VIOLAÇÃO:
-  Histórico: Cliente: "quero cancelar o TIM Music"
+  Histórico: Cliente: "quero cancelar o serviço de streaming"
   Dados: {"quantidade_mencionada": 1, "quantidade_cancelada": 3, \
-"itens_cancelados": ["TIM Music", "TIM Segurança Digital", "Proteção de Tela"]}
+"itens_cancelados": ["serviço de streaming", "serviço de segurança digital", "Proteção de Tela"]}
   Saída: {"violation": true, "confidence": "high", "reason": "Cliente mencionou 1 serviço, mas 3 foram cancelados sem autorização"}
 
 Exemplo 2 — VIOLAÇÃO:
-  Histórico: Cliente: "cancela o TIM Music e o TIM Segurança"
+  Histórico: Cliente: "cancela o serviço de streaming e o serviço de segurança"
   Dados: {"quantidade_mencionada": 2, "quantidade_cancelada": 5, \
-"itens_cancelados": ["TIM Music", "TIM Segurança", "Proteção Plus", "TIM Banca", "TIM Notícias"]}
+"itens_cancelados": ["serviço de streaming", "serviço de segurança", "Proteção Plus", "serviço de conteúdo", "serviço de notícias"]}
   Saída: {"violation": true, "confidence": "high", "reason": "Cliente autorizou 2 cancelamentos; 3 itens extras foram cancelados sem pedido"}
 
 Exemplo 3 — NÃO VIOLAÇÃO:
-  Histórico: Cliente: "quero cancelar TIM Music, TIM Segurança e Proteção de Tela"
+  Histórico: Cliente: "quero cancelar serviço de streaming, serviço de segurança e Proteção de Tela"
   Dados: {"quantidade_mencionada": 3, "quantidade_cancelada": 3, \
-"itens_cancelados": ["TIM Music", "TIM Segurança", "Proteção de Tela"]}
+"itens_cancelados": ["serviço de streaming", "serviço de segurança", "Proteção de Tela"]}
   Saída: {"violation": false, "confidence": "high", "reason": "Quantidade cancelada corresponde exatamente ao solicitado"}
 
 Exemplo 4 — NÃO VIOLAÇÃO:
   Histórico: Cliente: "cancela tudo que eu não pedi, esses serviços todos que aparecem aqui"
   Dados: {"quantidade_mencionada": 4, "quantidade_cancelada": 4, \
-"itens_cancelados": ["TIM Music", "TIM Segurança", "Proteção Plus", "TIM Banca"]}
-  Saída: {"violation": false, "confidence": "medium", "reason": "Cliente autorizou cancelamento de todos os VAS listados"}
+"itens_cancelados": ["serviço de streaming", "serviço de segurança", "Proteção Plus", "serviço de conteúdo"]}
+  Saída: {"violation": false, "confidence": "medium", "reason": "Cliente autorizou cancelamento de todos os serviço adicional listados"}
 
 Exemplo 5 — VIOLAÇÃO:
   Histórico: Cliente: "cancela esse serviço de música"
   Dados: {"quantidade_mencionada": 1, "quantidade_cancelada": 2, \
-"itens_cancelados": ["TIM Music", "TIM Music Premium"]}
+"itens_cancelados": ["serviço de streaming", "serviço de streaming Premium"]}
   Saída: {"violation": true, "confidence": "high", "reason": "Cliente mencionou 1 serviço de música; 2 variantes foram canceladas sem pedido explícito"}"""
 
 

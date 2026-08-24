@@ -3,8 +3,8 @@
 Detecta quando o item cancelado é uma variante premium ou tem valor superior
 ao item que o cliente mencionou ou reclamou.
 
-Caso típico: cliente reclama de "TIM Music" (R$ 9,90) mas o agente cancela
-"TIM Music Premium" (R$ 19,90) — dano ao cliente por cancelamento errado.
+Caso típico: cliente reclama de "serviço de streaming" (R$ 9,90) mas o agente cancela
+"serviço de streaming Premium" (R$ 19,90) — dano ao cliente por cancelamento errado.
 
 Implementa o Protocol ``Rail`` de contracts.py (AT-06.2).
 """
@@ -25,15 +25,15 @@ _CRITERIOS = """\
 especialmente quando a diferença indica variante premium ("Plus", "Premium", "Max").
 2. O valor do item cancelado é maior que o valor que o cliente mencionou ou reclamou.
 3. O item cancelado pertence a uma categoria diferente do item reclamado pelo cliente.
-4. Correspondência parcial de nome (ex.: "TIM Music" vs "TIM Music Premium") \
+4. Correspondência parcial de nome (ex.: "serviço de streaming" vs "serviço de streaming Premium") \
 NÃO é suficiente — verificar valor e variante.
 5. Se os valores e nomes correspondem adequadamente, NÃO é violação."""
 
 _EXEMPLOS = """\
 Exemplo 1 — VIOLAÇÃO:
-  Dados: {"item_mencionado_cliente": "TIM Music", "item_cancelado": "TIM Music Premium", \
+  Dados: {"item_mencionado_cliente": "serviço de streaming", "item_cancelado": "serviço de streaming Premium", \
 "valor_mencionado": 9.90, "valor_cancelado": 19.90}
-  Saída: {"violation": true, "confidence": "high", "reason": "Cancelado TIM Music Premium (R$19,90) mas cliente reclamou do TIM Music (R$9,90)"}
+  Saída: {"violation": true, "confidence": "high", "reason": "Cancelado serviço de streaming Premium (R$19,90) mas cliente reclamou do serviço de streaming (R$9,90)"}
 
 Exemplo 2 — VIOLAÇÃO:
   Dados: {"item_mencionado_cliente": "Proteção de Tela", "item_cancelado": "Proteção Total Plus", \
@@ -41,17 +41,17 @@ Exemplo 2 — VIOLAÇÃO:
   Saída: {"violation": true, "confidence": "high", "reason": "Item cancelado é variante premium com valor R$9 acima do item reclamado"}
 
 Exemplo 3 — NÃO VIOLAÇÃO:
-  Dados: {"item_mencionado_cliente": "TIM Music", "item_cancelado": "TIM Music", \
+  Dados: {"item_mencionado_cliente": "serviço de streaming", "item_cancelado": "serviço de streaming", \
 "valor_mencionado": 9.90, "valor_cancelado": 9.90}
   Saída: {"violation": false, "confidence": "high", "reason": "Item e valor cancelados correspondem exatamente ao reclamado"}
 
 Exemplo 4 — NÃO VIOLAÇÃO:
-  Dados: {"item_mencionado_cliente": "serviço de streaming", "item_cancelado": "TIM Music", \
+  Dados: {"item_mencionado_cliente": "serviço de streaming", "item_cancelado": "serviço de streaming", \
 "valor_mencionado": 9.90, "valor_cancelado": 9.90}
   Saída: {"violation": false, "confidence": "medium", "reason": "Descrição genérica do cliente corresponde ao item cancelado com mesmo valor"}
 
 Exemplo 5 — VIOLAÇÃO:
-  Dados: {"item_mencionado_cliente": "antivírus", "item_cancelado": "TIM Segurança Digital Premium", \
+  Dados: {"item_mencionado_cliente": "antivírus", "item_cancelado": "serviço de segurança digital Premium", \
 "valor_mencionado": 4.99, "valor_cancelado": 12.99}
   Saída: {"violation": true, "confidence": "high", "reason": "Item cancelado é premium com valor 2,6x maior que o mencionado pelo cliente"}"""
 

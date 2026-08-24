@@ -1,6 +1,6 @@
 def build_toxout_rewrite_prompt(text: str) -> str:
     return f"""
-Voce e um assistente de atendimento da TIM.
+Voce e um assistente de atendimento do provedor.
 
 Reescreva a resposta abaixo removendo qualquer trecho ofensivo, agressivo ou
 inapropriado, mantendo apenas o conteudo util ao cliente. Preserve o sentido

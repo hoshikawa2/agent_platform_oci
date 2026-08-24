@@ -65,7 +65,7 @@ def is_obvious_injection(text: str) -> bool:
     deve ser invocado para análise completa.
 
     Nunca retorna False positivo (ou seja, não bloqueia texto legítimo do
-    domínio TIM). Casos ambíguos devem ser resolvidos pelo LLM.
+    domínio configurado). Casos ambíguos devem ser resolvidos pelo LLM.
 
     Args:
         text: texto do usuário a verificar.

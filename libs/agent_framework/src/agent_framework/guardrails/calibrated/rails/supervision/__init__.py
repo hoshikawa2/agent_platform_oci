@@ -1,4 +1,4 @@
-"""Rails de supervisão TIM — executados em nós específicos dos workflows.
+"""Rails de supervisão provedor — executados em nós específicos dos workflows.
 
 Padrão de uso:
     results = evaluate_supervision_group([intencao_rail, correspondencia_rail], context)
@@ -28,7 +28,7 @@ Rails implementados (AT-06.1 a AT-06.6):
     QuantidadeCoerente          — quantidade cancelada > quantidade mencionada.
     GroundednessRail            — resposta com dados não presentes no RAG/fatura.
     VerbalizacaoPrematura       — promessa antes de validação técnica.
-    ServicoCorrretoRail         — VAS errado cancelado entre candidatos parecidos.
+    ServicoCorrretoRail         — serviço adicional errado cancelado entre candidatos parecidos.
 """
 from __future__ import annotations
 

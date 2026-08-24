@@ -32,29 +32,7 @@ class Supervisor:
     corporativo. Em produção, ela pode ser substituída por uma versão LLM-based
     mantendo o mesmo contrato.
     """
-
-    ROUTING_RULES: list[tuple[str, str, list[str]]] = [
-        (
-            "billing",
-            "billing_agent",
-            ["fatura", "conta", "cobrança", "cobranca", "boleto", "vencimento", "segunda via", "invoice"],
-        ),
-        (
-            "product",
-            "product_agent",
-            ["produto", "plano", "oferta", "serviço", "servico", "pacote", "internet", "roaming", "vas"],
-        ),
-        (
-            "orders",
-            "orders_agent",
-            ["pedido", "entrega", "rastreio", "rastreamento", "encomenda", "compra", "atraso", "correios"],
-        ),
-        (
-            "support",
-            "support_agent",
-            ["troca", "devolução", "devolucao", "devolver", "garantia", "defeito", "quebrado", "suporte"],
-        ),
-    ]
+    ROUTING_RULES: list[tuple[str, str, list[str]]] = []
 
     async def route(self, text: str, context: dict | None = None) -> str:
         """Compatibilidade com versões anteriores: retorna apenas um agente."""
@@ -76,7 +54,18 @@ class Supervisor:
                 matched_keywords[agent] = hits
 
         if not selected:
-            selected = ["billing_agent"]
+            # The framework cannot invent a domain agent. Fallback may be
+            # provided by the embedding application or inferred only when the
+            # application exposes exactly one available agent.
+            context = state.get("context") if isinstance(state.get("context"), dict) else {}
+            fallback = state.get("fallback_agent") or context.get("fallback_agent") or getattr(self, "fallback_agent", None)
+            available_agents = state.get("available_agents") or context.get("available_agents") or []
+            if fallback:
+                selected = [str(fallback)]
+            elif len(available_agents) == 1:
+                selected = [str(available_agents[0])]
+            else:
+                raise RuntimeError("Supervisor sem regra/fallback configurado para esta aplicação")
             matched_intents = ["fallback"]
 
         multi = len(selected) > 1

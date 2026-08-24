@@ -10,7 +10,7 @@ externa). A precisao exata nao e necessaria: o objetivo e barrar payloads
 ordens de grandeza maiores que o esperado, nao distinguir 4000 de 4100
 tokens.
 
-Configuracao via TIM_GUARDRAIL_INPUT_MAX_TOKENS (default 4096).
+Configuracao via GUARDRAIL_INPUT_MAX_TOKENS (default 4096).
 """
 from __future__ import annotations
 
@@ -29,7 +29,7 @@ _CHARS_PER_TOKEN = 4
 
 def _max_tokens() -> int:
     """Le o cap do env. Default 4096 quando ausente/invalido."""
-    raw = os.getenv("TIM_GUARDRAIL_INPUT_MAX_TOKENS", "")
+    raw = os.getenv("GUARDRAIL_INPUT_MAX_TOKENS") or os.getenv("TIM_GUARDRAIL_INPUT_MAX_TOKENS", "")
     try:
         val = int(raw)
         return val if val > 0 else _DEFAULT_MAX_TOKENS
@@ -41,7 +41,7 @@ def _count_tokens(text: str) -> int:
     """Estima tokens via aproximacao chars/4.
 
     A precisao exata nao importa para um cap defensivo. Subestima tokens
-    em CJK e codigo (raros no canal de fatura TIM), o que faz o cap
+    em CJK e codigo (raros no canal conversacional), o que faz o cap
     proteger mais agressivamente nesses casos - comportamento aceitavel.
     """
     return max(1, len(text or "") // _CHARS_PER_TOKEN)

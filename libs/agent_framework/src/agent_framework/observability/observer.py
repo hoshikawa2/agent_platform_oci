@@ -5,6 +5,7 @@ from typing import Any
 
 from agent_framework.analytics import AnalyticsPublisher, build_analytics_event, create_analytics_publisher
 from agent_framework.observability.noc_otel import emit_noc_event
+from agent_framework.observability.code_mapper import ObservabilityCodeMapper, create_observability_code_mapper
 
 logger = logging.getLogger("agent_framework.observability.observer")
 
@@ -35,11 +36,13 @@ class AgentObserver:
         event_bus: Any | None = None,
         emit_analytics: bool = True,
         emit_event_bus: bool = True,
+        code_mapper: ObservabilityCodeMapper | None = None,
     ):
         self.analytics = analytics or create_analytics_publisher()
         self.event_bus = event_bus
         self.emit_analytics = emit_analytics
         self.emit_event_bus = emit_event_bus
+        self.code_mapper = code_mapper or create_observability_code_mapper()
 
     async def emit(
         self,
@@ -49,6 +52,7 @@ class AgentObserver:
         metadata: dict[str, Any] | None = None,
         source: str = "agent_framework",
     ) -> dict[str, Any]:
+        event_type, payload, metadata = self.code_mapper.normalize_payload(event_type, payload, metadata)
         payload, metadata = _apply_control_defaults(event_type, payload, metadata)
         event = build_analytics_event(event_type, payload, source=source, metadata=metadata)
 

@@ -74,7 +74,7 @@ class OCIEmbeddingProvider:
         endpoint = getattr(settings, "OCI_EMBEDDING_ENDPOINT", None)
         if endpoint:
             return endpoint
-        region = getattr(settings, "OCI_REGION", "sa-saopaulo-1")
+        region = getattr(settings, "OCI_REGION", "")
         return f"https://inference.generativeai.{region}.oci.oraclecloud.com"
 
     async def aembed_query(self, text: str) -> list[float]:

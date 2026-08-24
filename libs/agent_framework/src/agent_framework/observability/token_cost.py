@@ -76,8 +76,8 @@ DEFAULT_MODEL_PRICES: dict[str, dict[str, str]] = {
 
 
 class CostTracker:
-    def __init__(self, prices: dict[str, dict[str, Any]] | None = None, usd_brl: Decimal | str = Decimal("5.0")):
-        self.usd_brl = Decimal(str(usd_brl))
+    def __init__(self, prices: dict[str, dict[str, Any]] | None = None, usd_brl: Decimal | str | None = None):
+        self.usd_brl = Decimal(str(usd_brl)) if usd_brl not in (None, "") else None
         self.prices: dict[str, ModelPrice] = {}
         for model, price in (prices or DEFAULT_MODEL_PRICES).items():
             self.prices[model] = ModelPrice(
@@ -99,8 +99,8 @@ class CostTracker:
             + Decimal(usage.reasoning_tokens) / Decimal(1_000_000) * reasoning_rate
         )
         cost_usd = cost_usd.quantize(Decimal("0.00000001"), rounding=ROUND_HALF_UP)
-        cost_brl = (cost_usd * self.usd_brl).quantize(Decimal("0.00000001"), rounding=ROUND_HALF_UP)
-        return {"model": model, "cost_usd": float(cost_usd), "cost_brl": float(cost_brl), **usage.asdict()}
+        cost_brl = (cost_usd * self.usd_brl).quantize(Decimal("0.00000001"), rounding=ROUND_HALF_UP) if self.usd_brl is not None else None
+        return {"model": model, "cost_usd": float(cost_usd), "cost_brl": float(cost_brl) if cost_brl is not None else None, **usage.asdict()}
 
 
 class TokenUsageCollector:
@@ -108,7 +108,7 @@ class TokenUsageCollector:
         prices = None
         if settings and getattr(settings, "MODEL_PRICES_JSON", None):
             prices = json.loads(settings.MODEL_PRICES_JSON)
-        self.cost_tracker = CostTracker(prices=prices, usd_brl=getattr(settings, "USD_BRL_RATE", "5.0") if settings else "5.0")
+        self.cost_tracker = CostTracker(prices=prices, usd_brl=getattr(settings, "USD_BRL_RATE", None) if settings else None)
 
     def enrich(self, model: str, usage_obj: Any) -> dict[str, Any]:
         usage = TokenUsage.from_openai_usage(usage_obj)

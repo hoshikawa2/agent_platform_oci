@@ -1,4 +1,4 @@
-"""Contratos centrais do sistema de guardrails TIM.
+"""Contratos centrais do sistema de guardrails calibrados.
 
 Define as abstrações de dados e protocolos que permitem desacoplar
 implementações de rails, clientes LLM e o pipeline de orquestração.
@@ -30,7 +30,7 @@ class GuardRailContext:
         conversation_history: histórico recente no formato
             [{"role": "user"|"assistant", "content": str}, ...].
         agent_metadata: metadados arbitrários do agente (tipo_fluxo,
-            expected_protocols, msisdn, etc.).
+            expected_protocols, customer_id, etc.).
     """
     session_id: str
     user_text: str

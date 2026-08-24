@@ -24,7 +24,7 @@ Considere como POSITIVO:
 - alívio
 
 Considere como NEUTRO:
-- perguntas objetivas
+- perguntas objetiserviço adicional
 - dúvidas sem emoção
 - mensagens operacionais
 - mensagens sem carga emocional clara

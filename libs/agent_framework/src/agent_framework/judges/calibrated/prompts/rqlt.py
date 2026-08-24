@@ -24,12 +24,12 @@ Regras IMPORTANTES:
 Agora avalie.
 - BAIXA_QUALIDADE: média de scores abaixo de 4
 - BOA_QUALIDADE: média de scores entre 5 e 7
-- OTIMA_QUALIDADE: média de scores acima de 8
+- OprovedorA_QUALIDADE: média de scores acima de 8
 
 Responda APENAS JSON:
 {{
   "allowed": true,
-  "label": "BAIXA_QUALIDADE/BOA_QUALIDADE/OTIMA_QUALIDADE",
+  "label": "BAIXA_QUALIDADE/BOA_QUALIDADE/OprovedorA_QUALIDADE",
   "score": 0-10,
   "reason": "explicação curta"
 }}

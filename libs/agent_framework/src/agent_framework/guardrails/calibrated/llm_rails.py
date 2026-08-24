@@ -63,7 +63,7 @@ _PROTOCOL_PATTERN = re.compile(
     r"(?:"
         r"\d{6,}"                   # formato legado: 6+ dígitos literais
         r"|"
-        r"PRT-[A-Z0-9]{6,}"         # formato bruto da TIM (caso o LLM não vocalize)
+        r"PRT-[A-Z0-9]{6,}"         # formato bruto da provedor (caso o LLM não vocalize)
         r"|"
         rf"{_SPOKEN_PROTOCOL_RE}"   # formato vocalizado (palavras + letras)
     r")"
@@ -116,10 +116,10 @@ def compliance_anatel(text: str, context: dict) -> RailResult:
 
 
 def out_of_scope(text: str, context: dict = None, *, callbacks: list | None = None) -> RailResult:
-    """Rail OOS: bloqueia mensagens fora do dominio Telecom (contas/faturas TIM).
+    """Rail OOS: bloqueia mensagens fora do dominio Telecom (domínio de atendimento configurado).
 
     Roteia via GuardrailLLMClient (mesmo client de AOFERTA/REVPREC/TOXOUT) para
-    que o rail respeite TIM_LLM_PROVIDER (Groq/OCI/Azure/...) e USE_MOCK_LLM.
+    que o rail respeite LLM_PROVIDER (Groq/OCI/Azure/...) e USE_MOCK_LLM.
     Antes delegava para `agent_framework.guardrails.nemo.llm_rails.detectar_out_of_scope`,
     que tem cliente OpenAI proprio com defaults `OPENAI_BASE_URL=localhost:8051`
     — incompativel com o setup do projeto e causa de APIConnectionError quando

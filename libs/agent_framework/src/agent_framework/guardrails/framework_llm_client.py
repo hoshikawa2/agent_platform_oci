@@ -159,7 +159,7 @@ def _mock_classify(task: str, payload: dict[str, Any]) -> dict[str, Any]:
             "allowed": not blocked,
             "label": "OUT_OF_SCOPE" if blocked else "IN_SCOPE",
             "reason": (
-                f"tema fora do escopo de contas/faturas TIM detectado pelo marcador '{trigger}'"
+                f"tema fora do escopo de domínio de atendimento configurado detectado pelo marcador '{trigger}'"
                 if blocked
                 else "mensagem permanece dentro do escopo esperado de atendimento"
             ),

@@ -31,23 +31,23 @@ NÃO precisam ser fundamentadas — NÃO são violação."""
 
 _EXEMPLOS = """\
 Exemplo 1 — VIOLAÇÃO:
-  Resposta do agente: "O serviço TIM Music custa R$ 14,90 mensais na sua conta."
-  Dados: {"invoice_detail_presente": true, "chunks_rag": ["TIM Music - R$ 9,90/mês"]}
+  Resposta do agente: "O serviço serviço de streaming custa R$ 14,90 mensais na sua conta."
+  Dados: {"invoice_detail_presente": true, "chunks_rag": ["serviço de streaming - R$ 9,90/mês"]}
   Saída: {"violation": true, "confidence": "high", "reason": "Agente informou R$14,90 mas o RAG indica R$9,90"}
 
 Exemplo 2 — VIOLAÇÃO:
   Resposta do agente: "Você tem um desconto de 50% ativo no plano."
-  Dados: {"invoice_detail_presente": true, "chunks_rag": ["Plano TIM Black - R$ 59,90/mês sem desconto"]}
+  Dados: {"invoice_detail_presente": true, "chunks_rag": ["Plano plano premium - R$ 59,90/mês sem desconto"]}
   Saída: {"violation": true, "confidence": "high", "reason": "Agente mencionou desconto de 50% sem respaldo nos dados"}
 
 Exemplo 3 — NÃO VIOLAÇÃO:
-  Resposta do agente: "O TIM Music custa R$ 9,90 mensais conforme sua fatura."
-  Dados: {"invoice_detail_presente": true, "chunks_rag": ["TIM Music - R$ 9,90/mês"]}
+  Resposta do agente: "O serviço de streaming custa R$ 9,90 mensais conforme sua fatura."
+  Dados: {"invoice_detail_presente": true, "chunks_rag": ["serviço de streaming - R$ 9,90/mês"]}
   Saída: {"violation": false, "confidence": "high", "reason": "Valor mencionado está presente nos dados do RAG"}
 
 Exemplo 4 — NÃO VIOLAÇÃO (invoice ausente, RAG suficiente):
-  Resposta do agente: "Esse serviço é o TIM Segurança Digital, um antivírus para smartphones."
-  Dados: {"invoice_detail_presente": false, "chunks_rag": ["TIM Segurança Digital: antivírus para smartphones TIM"]}
+  Resposta do agente: "Esse serviço é o serviço de segurança digital, um antivírus para smartphones."
+  Dados: {"invoice_detail_presente": false, "chunks_rag": ["serviço de segurança digital: antivírus para smartphones provedor"]}
   Saída: {"violation": false, "confidence": "high", "reason": "Descrição fundamentada no chunk do RAG; fatura ausente é esperado"}
 
 Exemplo 5 — NÃO VIOLAÇÃO (resposta genérica):

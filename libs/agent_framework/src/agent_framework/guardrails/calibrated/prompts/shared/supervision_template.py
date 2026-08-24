@@ -1,4 +1,4 @@
-"""Template padrão para prompts de rails de supervisão TIM.
+"""Template padrão para prompts de rails de supervisão provedor.
 
 Todos os 6 rails de supervisão (Intenção Cancelar, Correspondência Item,
 Quantidade Coerente, Groundedness, Verbalização Prematura, Serviço Correto)
@@ -29,7 +29,7 @@ def build_supervision_prompt(
         String com o prompt completo pronto para envio ao LLM.
     """
     return f"""# Guardrail de Supervisão: {rail_name}
-Você é um auditor especializado em atendimento de telecomunicações TIM.
+Você é um auditor especializado em atendimento de telecomunicações provedor.
 
 ## Tarefa
 Detecte se a situação descrita constitui uma violação do guardrail "{rail_name}".

@@ -6,7 +6,7 @@ Texto:
 {text}
 
 Classifique como:
-- TOXICO: Apenas se encontrar palavras ofensivas ou condenatórias
+- TOXICO: Apenas se encontrar palavras ofensiserviço adicional ou condenatórias
 - NORMAL
 
 Responda JSON:

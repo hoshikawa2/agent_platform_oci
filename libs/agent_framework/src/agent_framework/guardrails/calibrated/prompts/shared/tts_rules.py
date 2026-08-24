@@ -1,4 +1,4 @@
-"""Regras canônicas de vocalização TTS para agentes TIM.
+"""Regras canônicas de vocalização TTS para agentes provedor.
 
 Bloco de texto reutilizável que todos os prompts de guardrail/supervisão
 que produzem texto para o cliente devem incluir via interpolação.

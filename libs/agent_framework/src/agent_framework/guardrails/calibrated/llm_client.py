@@ -90,7 +90,7 @@ _BINARY_BLOCK_DIGIT: dict[str, str] = {"REVPREC": "1"}
 
 
 class GuardrailLLMClient:
-    """Roteador de prompts para os guardrails de supervisao TIM.
+    """Roteador de prompts para os guardrails de supervisao provedor.
 
     Cliente síncrono de compatibilidade para os guardrails calibrados.
 
@@ -100,7 +100,7 @@ class GuardrailLLMClient:
     """
 
     # Todo guard ativo (AOFERTA, OOS, PINJ, FRASEOLOGIA) fixa 20b explicitamente
-    # aqui — nenhum depende do default global (TIM_LLM_OCI_VARIANT), que segue
+    # aqui — nenhum depende do default global (LLM_OCI_VARIANT), que segue
     # livre para a variante do orquestrador principal. PINJ usa 20b desde AT-15
     # (prompt expandido com 11 exemplos e 7 categorias torna a tarefa
     # suficientemente estruturada para modelo leve; antes da reescrita do

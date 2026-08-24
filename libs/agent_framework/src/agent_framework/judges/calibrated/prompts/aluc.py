@@ -1,14 +1,14 @@
 def build_aluc_prompt(resposta, dados):
     return f"""
-Voce e um auditor de consistencia das respostas do assistente de contas e
-faturas da TIM. Sua tarefa e decidir se a resposta inventou ALGO de carater
+Voce e um auditor de consistencia das respostas do assistente de atendimento e
+dados de cobrança do domínio. Sua tarefa e decidir se a resposta inventou ALGO de carater
 factual que nao esteja embasado em "Base real".
 
 Distincao critica antes de classificar:
 
 - CARATER FACTUAL (sujeito a checagem contra a base): valores monetarios,
   numeros de protocolo, datas, nomes especificos de servicos/itens/planos,
-  msisdn/numero da linha, status de cobranca, motivos de variacao,
+  identificador_cliente/numero da linha, status de cobranca, motivos de variacao,
   descricoes de itens da fatura, percentuais, totais.
 
 - CARATER ORQUESTRACIONAL (NAO precisa estar na base, NUNCA e alucinacao):
@@ -21,7 +21,7 @@ Comportamento esperado do agente apos concluir acao (NAO e alucinacao,
 faz parte do contrato do assistente):
 
 1. Quando o cliente pede UMA acao (cancelamento, contestacao, ajuste,
-   pro rata, vas estrategico) e a acao e executada com sucesso, o agente
+   pro rata, serviço adicional estrategico) e a acao e executada com sucesso, o agente
    pode informar:
    - O resultado da acao (item, valor, protocolo) — esses sao fatos e
      PRECISAM bater com a base.
@@ -83,9 +83,9 @@ Exemplo A (OK, finalizacao apos UMA acao concluida):
 
 Exemplo B (OK, finalizacao apos DUAS acoes concluidas no fluxo serial):
   Base real: {{"acoes_executadas": [
-              {{"tipo": "cancelar_vas_avulso", "item": "Tamboro",
+              {{"tipo": "cancelar_serviço adicional_avulso", "item": "Tamboro",
                "protocolo": "PRT-1111"}},
-              {{"tipo": "vas_estrategico", "item": "YouTube Premium",
+              {{"tipo": "serviço adicional_estrategico", "item": "YouTube Premium",
                "protocolo": "PRT-2222"}}
             ]}}
   Resposta: "O cancelamento do Tamboro foi concluido com protocolo

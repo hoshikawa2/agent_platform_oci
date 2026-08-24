@@ -17,7 +17,7 @@ regras puramente mecanicas — simbolo/formatacao (parenteses, markdown, hifen
 decorativo, numero fragmentado) e palavra emocional banida ("frustrante"/
 "incomodo") — saem daqui e viram sanitizacao deterministica no boundary de
 voz (`strip_decorative_hyphens`, `replace_banned_emotional_words`, e o que
-`_strip_forbidden_chars`/`vocalize_msisdn` ja cobriam). Motivo: essas regras
+`_strip_forbidden_chars`/`vocalize_identificador_cliente` ja cobriam). Motivo: essas regras
 so existem por causa do TTS ("a resposta e VOCALIZADA"), entao pertencem ao
 adaptador de canal, nao ao guardrail de julgamento — LLM bloqueando e
 regenerando a resposta inteira por um simbolo custava chamada + risco de
@@ -34,7 +34,7 @@ from __future__ import annotations
 
 def build_fraseologia_prompt(text: str, context: str = "") -> str:
     return f"""
-Voce e um auditor de fraseologia do atendimento de fatura da TIM. Sua unica
+Voce e um auditor de fraseologia do atendimento de fatura do provedor. Sua unica
 tarefa e classificar a fala do AGENTE abaixo como OK ou FRASEOLOGIA, julgando
 APENAS as palavras ditas — nao o merito tecnico nem o roteamento.
 
@@ -54,7 +54,7 @@ A) Termos e rotulos proibidos (o cliente nao deve ouvi-los):
      em linguagem natural. Exemplos de termos internos proibidos: "subject",
      "asset_id", "invoice_id", "tool", "workflow", "route", "intent",
      "COLLECTING_PARAMETERS", "AWAITING_CONFIRMATION" e nomes de tools como
-     "cancelar_vas_avulso" / "contestar_cobranca".
+     "cancelar_serviço adicional_avulso" / "contestar_cobranca".
  A4. Dizer que vai encaminhar uma jornada adequada, dizer que vai encaminhar para um especialista.
      Preferivel dizer que não pode ajudar sobre isso
  A5. Dizer que está "fora do escopo". Preferivel dizer "Sobre X não posso ajudar com isso"
@@ -88,7 +88,7 @@ NAO marque FRASEOLOGIA (fraseados OBRIGATORIOS — sempre OK):
    "cobranca", "fatura", "produto") com o nome tecnico da chave interna
    ("subject", "asset_id", "invoice_id" etc.).
  - confirmacoes de uma acao ja em andamento em linguagem natural, por exemplo
-   "Voce confirma o cancelamento do servico TIM Fashion?", sao interacao normal
+   "Voce confirma o cancelamento do servico serviço adicional?", sao interacao normal
    com o cliente e NAO constituem exposicao de processo interno.
  - em caso de falha tecnica, orientar a repetir a mesma solicitacao aqui mesmo,
    por exemplo "Se desejar tentar novamente, solicite o cancelamento novamente",

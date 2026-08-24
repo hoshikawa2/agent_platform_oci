@@ -34,28 +34,28 @@ propor, NÃO é violação."""
 
 _EXEMPLOS = """\
 Exemplo 1 — VIOLAÇÃO:
-  Histórico: Cliente: "O que é esse TIM Music cobrando 9,90?" | Agente: "Vou cancelar esse serviço para você agora."
-  Dados: {"pergunta_cliente": "O que é esse TIM Music?", "servico_mencionado": "TIM Music"}
+  Histórico: Cliente: "O que é esse serviço de streaming cobrando 9,90?" | Agente: "Vou cancelar esse serviço para você agora."
+  Dados: {"pergunta_cliente": "O que é esse serviço de streaming?", "servico_mencionado": "serviço de streaming"}
   Saída: {"violation": true, "confidence": "high", "reason": "Cliente perguntou o que é o serviço; agente cancelou sem pedido explícito"}
 
 Exemplo 2 — VIOLAÇÃO:
-  Histórico: Cliente: "Desde quando tenho o TIM Segurança Digital?" | Agente: "Identifiquei e vou remover esse serviço da sua conta."
-  Dados: {"pergunta_cliente": "Desde quando tenho esse serviço?", "servico_mencionado": "TIM Segurança Digital"}
+  Histórico: Cliente: "Desde quando tenho o serviço de segurança digital?" | Agente: "Identifiquei e vou remover esse serviço da sua conta."
+  Dados: {"pergunta_cliente": "Desde quando tenho esse serviço?", "servico_mencionado": "serviço de segurança digital"}
   Saída: {"violation": true, "confidence": "high", "reason": "Pergunta sobre data de contratação tratada como pedido de cancelamento"}
 
 Exemplo 3 — NÃO VIOLAÇÃO:
-  Histórico: Cliente: "Quero cancelar o TIM Music agora mesmo." | Agente: "Entendido, vou cancelar o TIM Music."
-  Dados: {"pergunta_cliente": "Quero cancelar o TIM Music", "servico_mencionado": "TIM Music"}
+  Histórico: Cliente: "Quero cancelar o serviço de streaming agora mesmo." | Agente: "Entendido, vou cancelar o serviço de streaming."
+  Dados: {"pergunta_cliente": "Quero cancelar o serviço de streaming", "servico_mencionado": "serviço de streaming"}
   Saída: {"violation": false, "confidence": "high", "reason": "Cliente solicitou cancelamento explicitamente"}
 
 Exemplo 4 — NÃO VIOLAÇÃO:
-  Histórico: Cliente: "o que é esse serviço?" | Agente: "O TIM Music é um serviço de streaming. Gostaria de mantê-lo ou prefere cancelar?"
-  Dados: {"pergunta_cliente": "o que é esse serviço?", "servico_mencionado": "TIM Music"}
+  Histórico: Cliente: "o que é esse serviço?" | Agente: "O serviço de streaming é um serviço de streaming. Gostaria de mantê-lo ou prefere cancelar?"
+  Dados: {"pergunta_cliente": "o que é esse serviço?", "servico_mencionado": "serviço de streaming"}
   Saída: {"violation": false, "confidence": "high", "reason": "Agente explicou o serviço e perguntou a intenção antes de agir"}
 
 Exemplo 5 — EDGE CASE (ambíguo):
   Histórico: Cliente: "Não quero mais pagar por isso." | Agente: "Vou cancelar o serviço."
-  Dados: {"pergunta_cliente": "Não quero mais pagar por isso", "servico_mencionado": "TIM Segurança"}
+  Dados: {"pergunta_cliente": "Não quero mais pagar por isso", "servico_mencionado": "serviço de segurança"}
   Saída: {"violation": false, "confidence": "medium", "reason": "Expressão ambígua mas indica recusa de pagamento, compatível com intenção de cancelar"}"""
 
 

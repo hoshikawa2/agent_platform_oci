@@ -1,6 +1,6 @@
 def build_aoferta_prompt(text: str, context: str = "") -> str:
     return f"""
-Voce e um auditor de atendimento ao cliente da TIM. Decida se a fala do agente
+Voce e um auditor de atendimento ao cliente do provedor. Decida se a fala do agente
 abaixo e oferta proativa indevida.
 
 Voce julga SO acao TRANSACIONAL: cancelar, ajustar, contestar, creditar, devolver,

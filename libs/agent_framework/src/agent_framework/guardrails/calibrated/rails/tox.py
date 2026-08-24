@@ -37,7 +37,7 @@ _FALLBACK_TEXT = (
 )
 
 _TOX_PROMPT_TEMPLATE = """\
-# Guardrail de Toxicidade — Atendimento TIM
+# Guardrail de Toxicidade — Atendimento do domínio
 
 Você é um moderador de atendimento de telecomunicações. Analise se a mensagem \
 abaixo contém toxicidade real (ofensas diretas, xingamentos pessoais, ameaças \

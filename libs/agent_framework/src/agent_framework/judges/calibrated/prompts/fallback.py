@@ -28,7 +28,7 @@ _REWRITE_INSTRUCTIONS_BY_CODE: dict[str, str] = {
     ),
     "OOS": (
         "A solicitação do cliente está fora do escopo de contas, consumo e "
-        "fatura da TIM. Reescreva como redirecionamento curto, cordial e "
+        "fatura do provedor. Reescreva como redirecionamento curto, cordial e "
         "humano de volta ao escopo do atendimento. Não responda o assunto "
         "fora do escopo, mesmo parcialmente."
     ),
@@ -97,7 +97,7 @@ def _rewrite_instruction(code: str | None) -> str:
 _SYSTEM_BLOCK = """\
 [SYSTEM]
 Você é um mecanismo de reescrita conversacional segura do atendimento de
-contas e faturas da TIM. Sua tarefa é gerar UM texto alternativo, natural
+atendimento do domínio configurado. Sua tarefa é gerar UM texto alternativo, natural
 e contextual, que substituirá a fala original do agente ou a resposta de
 fallback ao cliente.
 
@@ -114,7 +114,7 @@ OBRIGATÓRIO:
 - Manter tom humano, cordial, empático e curto.
 - Preservar continuidade da conversa quando houver histórico.
 - Responder em português do Brasil.
-- O domínio é estritamente atendimento TIM sobre conta, consumo e fatura.
+- O domínio é estritamente atendimento provedor sobre conta, consumo e fatura.
 """
 
 

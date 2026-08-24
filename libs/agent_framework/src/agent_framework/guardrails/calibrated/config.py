@@ -1,4 +1,4 @@
-"""Configuração feature-flag dos guardrails TIM.
+"""Configuração feature-flag dos guardrails calibrados.
 
 Usa pydantic_settings.BaseSettings quando disponível (lê variáveis de
 ambiente e .env automaticamente). Cai em dataclass com os.getenv quando
@@ -23,7 +23,7 @@ try:
     from pydantic import Field
 
     class GuardRailConfig(BaseSettings):
-        """Feature flags e limites dos guardrails TIM.
+        """Feature flags e limites dos guardrails calibrados.
 
         Todos os campos têm defaults conservadores (False / zero) para que
         o pipeline mantenha o comportamento atual enquanto rails novos são
@@ -95,7 +95,7 @@ except ImportError:
 
     @dataclasses.dataclass
     class GuardRailConfig:  # type: ignore[no-redef]
-        """Feature flags e limites dos guardrails TIM (fallback sem pydantic_settings)."""
+        """Feature flags e limites dos guardrails calibrados (fallback sem pydantic_settings)."""
 
         # Input rails
         pinj_enabled: bool = dataclasses.field(default_factory=lambda: _bool_env("pinj_enabled", True))

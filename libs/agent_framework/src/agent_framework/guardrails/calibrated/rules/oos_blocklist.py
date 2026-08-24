@@ -48,7 +48,7 @@ _COMPETITOR_PATTERNS: list[re.Pattern] = [
 ]
 
 # ---------------------------------------------------------------------------
-# Padrões políticos claramente fora do contexto de atendimento TIM
+# Padrões políticos claramente fora do contexto de atendimento do domínio
 # ---------------------------------------------------------------------------
 # Apenas combina quando há intenção de discussão política explícita, não
 # quando a palavra aparece em contexto neutro (ex.: "acordo governamental").

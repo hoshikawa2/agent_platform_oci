@@ -11,6 +11,7 @@ from .parallel_executor import ParallelRailExecutor
 from .llm_rails import LLMOutputGRLRail
 from .config_loader import load_guardrails_config
 from .framework_llm_client import classify_with_framework_llm
+from agent_framework.observability.code_mapper import ObservabilityCodeMapper, create_observability_code_mapper
 
 logger = logging.getLogger("agent_framework.guardrails.output_supervisor")
 
@@ -26,7 +27,7 @@ _SEVERITY = {
 
 
 class OutputSupervisor:
-    """Supervisor de qualidade de saída, alinhado à Fundação TIM.
+    """Supervisor de qualidade de saída, alinhado à fundação de guardrails do framework.
 
     Não substitui o supervisor de roteamento. Este componente roda depois do
     agente gerar a resposta candidata e decide se libera, sanitiza, pede retry,
@@ -47,15 +48,15 @@ class OutputSupervisor:
         enable_llm_grl: bool = False,
         llm_fail_closed: bool = False,
         config_path: str | None = None,
+        observability_mapper: ObservabilityCodeMapper | None = None,
     ):
         self.guardrails_config = load_guardrails_config(config_path)
         self.config_loaded = bool(self.guardrails_config.loaded)
 
         # guardrails.yaml is the source of truth when present. The OutputSupervisor
         # used to start with an empty rail list unless the caller manually passed
-        # rails, while GuardrailPipeline correctly loaded the YAML. This made input
-        # rails obey guardrails.yaml but output flows that used OutputSupervisor
-        # skip REVPREC/AOFERTA/CMP/etc. Load output rails here as well.
+        # rails, while GuardrailPipeline correctly loaded the YAML. Keep output
+        # execution aligned with the same declarative source of truth.
         if rails is None:
             self.rails = list(self.guardrails_config.output_rails or []) if self.config_loaded else []
         else:
@@ -67,13 +68,19 @@ class OutputSupervisor:
         if (not self.config_loaded) and enable_llm_grl and llm is not None:
             self.rails.append(LLMOutputGRLRail(llm, fail_closed=llm_fail_closed))
         self.llm = llm
-        self.fallback_message = fallback_message or "Não consegui validar essa resposta com segurança. Posso reformular a resposta."
-        self.max_retries = max_retries
+        supervisor_cfg = dict(self.guardrails_config.supervisor or {})
+        self.fallback_message = fallback_message or supervisor_cfg.get("fallback_message") or "Guardrail validation failed."
+        self.handover_message = supervisor_cfg.get("handover_message") or self.fallback_message
+        self.max_retries = int(supervisor_cfg.get("max_retries", max_retries))
         self.observer = observer
         self.fail_closed_action = fail_closed_action
         self.enable_parallel = enable_parallel
         self.fail_fast = fail_fast
-        self.executor = ParallelRailExecutor(fail_fast=fail_fast, observer=observer, stage="output")
+        self.observability_mapper = observability_mapper or create_observability_code_mapper()
+        self.executor = ParallelRailExecutor(
+            fail_fast=fail_fast, observer=observer, stage="output",
+            observability_mapper=self.observability_mapper,
+        )
 
     async def evaluate(self, candidate: str, context: dict[str, Any] | None = None) -> RailDecisionV2:
         ctx = dict(context or {})
@@ -85,7 +92,7 @@ class OutputSupervisor:
             ctx.setdefault("__guardrails_config_path", self.guardrails_config.path)
             ctx.setdefault("__guardrails_yaml_controlled", True)
         visible_rails = [getattr(r, "code", r.__class__.__name__) for r in self.rails if not self._is_suppressed_legacy_code(getattr(r, "code", r.__class__.__name__))]
-        await self._emit("GRL.001", {"stage": "output", "rails": visible_rails}, ctx)
+        await self._emit("guardrail.output_supervisor.started", {"stage": "output", "rails": visible_rails}, ctx)
 
         if not self.rails:
             result = RailResult(code="NO_RAILS", action=RailAction.ALLOW, reason="Nenhum rail configurado")
@@ -111,7 +118,7 @@ class OutputSupervisor:
                 code = getattr(rail, "code", rail.__class__.__name__)
                 try:
                     raw = await rail.evaluate(candidate, ctx)
-                    results.append(self._normalize_result(raw, candidate=candidate))
+                    results.append(self._apply_rail_policy(self._normalize_result(raw, candidate=candidate), rail))
                 except Exception as exc:
                     logger.exception("output_supervisor.rail_failed code=%s", code)
                     results.append(
@@ -123,47 +130,46 @@ class OutputSupervisor:
                         )
                     )
 
-        # FRASEOLOGIA é um rail de wording. Quando ele for o único rail impeditivo,
-        # não descarte uma resposta factual/grounded: faça uma única reescrita
-        # cirúrgica, depois submeta o texto reescrito a TODOS os rails novamente.
-        # A flag no contexto impede loop infinito caso a nova versão continue
-        # inadequada.
-        phraseology_block = next(
-            (r for r in results if str(r.code or "").upper() == "FRASEOLOGIA" and r.action == RailAction.BLOCK),
+        # Remediation is capability-driven, never selected by a rail name.
+        # A rail may declare metadata.remediation or YAML policy.on_block.
+        rewrite_result = next(
+            (r for r in results if r.action == RailAction.BLOCK and self._remediation_type(r) == "rewrite"),
             None,
         )
         other_impediments = [
             r for r in results
-            if r is not phraseology_block and r.action in {RailAction.BLOCK, RailAction.RETRY, RailAction.HANDOVER}
+            if r is not rewrite_result and r.action in {RailAction.BLOCK, RailAction.RETRY, RailAction.HANDOVER}
         ]
-        if (
-            phraseology_block is not None
-            and not other_impediments
-            and int(ctx.get("__phraseology_rewrite_attempt", 0)) < 1
-        ):
-            rewritten = await self._rewrite_phraseology(candidate, phraseology_block, ctx)
-            if rewritten and rewritten.strip() and rewritten.strip() != candidate.strip():
-                rewrite_ctx = dict(ctx)
-                rewrite_ctx["__phraseology_rewrite_attempt"] = 1
-                rewrite_ctx["phraseology_original_candidate"] = candidate
-                rewrite_ctx["phraseology_original_reason"] = phraseology_block.reason
-                decision = await self.evaluate(rewritten.strip(), rewrite_ctx)
-                decision.results.insert(0, RailResult(
-                    code="FRASEOLOGIA_REWRITE",
-                    action=RailAction.OBSERVE,
-                    reason=phraseology_block.reason,
-                    metadata={
-                        "rewritten": True,
-                        "original_code": "FRASEOLOGIA",
-                        "rewrite_attempt": 1,
-                    },
-                ))
-                decision.metadata = {
-                    **dict(decision.metadata or {}),
-                    "phraseology_rewritten": True,
-                    "phraseology_rewrite_attempts": 1,
-                }
-                return decision
+        if rewrite_result is not None and not other_impediments:
+            remediation = self._remediation_config(rewrite_result)
+            max_attempts = int(remediation.get("max_attempts", 1))
+            attempt_key = f"__guardrail_rewrite_attempt:{rewrite_result.code}"
+            attempt = int(ctx.get(attempt_key, 0))
+            if attempt < max_attempts:
+                rewritten = await self._rewrite_guardrail(candidate, rewrite_result, ctx, remediation)
+                if rewritten and rewritten.strip() and rewritten.strip() != candidate.strip():
+                    rewrite_ctx = dict(ctx)
+                    rewrite_ctx[attempt_key] = attempt + 1
+                    rewrite_ctx["guardrail_rewrite_original_candidate"] = candidate
+                    rewrite_ctx["guardrail_rewrite_original_reason"] = rewrite_result.reason
+                    decision = await self.evaluate(rewritten.strip(), rewrite_ctx)
+                    decision.results.insert(0, RailResult(
+                        code=f"{rewrite_result.code}_REWRITE",
+                        action=RailAction.OBSERVE,
+                        reason=rewrite_result.reason,
+                        metadata={
+                            "rewritten": True,
+                            "original_code": rewrite_result.code,
+                            "rewrite_attempt": attempt + 1,
+                        },
+                    ))
+                    decision.metadata = {
+                        **dict(decision.metadata or {}),
+                        "guardrail_rewritten": True,
+                        "guardrail_rewrite_code": rewrite_result.code,
+                        "guardrail_rewrite_attempts": attempt + 1,
+                    }
+                    return decision
 
         decision = self.aggregate(candidate, list(results), ctx)
         await self._emit_events(results, decision, ctx)
@@ -171,31 +177,37 @@ class OutputSupervisor:
         return decision
 
 
-    async def _rewrite_phraseology(self, candidate: str, result: RailResult, context: dict[str, Any]) -> str | None:
-        """Reescreve apenas wording bloqueado por FRASEOLOGIA.
+    def _remediation_config(self, result: RailResult) -> dict[str, Any]:
+        raw = dict(result.metadata or {}).get("remediation")
+        if isinstance(raw, str):
+            return {"type": raw}
+        return dict(raw or {}) if isinstance(raw, dict) else {}
 
-        A saída é sempre reavaliada por ``evaluate`` antes de ser liberada. Uma
-        falha do LLM ou uma resposta vazia mantém o comportamento fail-closed.
-        """
+    def _remediation_type(self, result: RailResult) -> str:
+        return str(self._remediation_config(result).get("type") or "").strip().lower()
+
+    async def _rewrite_guardrail(
+        self, candidate: str, result: RailResult, context: dict[str, Any], remediation: dict[str, Any]
+    ) -> str | None:
+        """Generic LLM rewrite requested by a rail policy/metadata."""
         try:
             rewrite_context = {
                 **dict(context or {}),
-                "guardrail_code": "FRASEOLOGIA",
+                "guardrail_code": result.code,
                 "guardrail_reason": result.reason,
             }
+            prompt_id = str(remediation.get("prompt_id") or "FALLBACK")
+            profile_name = str(remediation.get("profile_name") or "grl")
+            component_name = str(remediation.get("component_name") or "guardrail.remediation.rewrite")
+            generation_name = str(remediation.get("generation_name") or component_name)
             out = await classify_with_framework_llm(
-                self.llm,
-                "FALLBACK",
-                {"text": candidate, "context": rewrite_context},
-                profile_name="grl",
-                component_name="guardrail.fraseologia.rewrite",
-                generation_name="guardrail.fraseologia.rewrite",
+                self.llm, prompt_id, {"text": candidate, "context": rewrite_context},
+                profile_name=profile_name, component_name=component_name, generation_name=generation_name,
             )
-            # O prompt FALLBACK usa ``reason`` como texto final reescrito.
-            rewritten = str(out.get("reason") or "").strip()
+            rewritten = str(out.get("reason") or out.get("text") or "").strip()
             return rewritten or None
         except Exception:
-            logger.exception("output_supervisor.phraseology_rewrite_failed")
+            logger.exception("output_supervisor.guardrail_rewrite_failed code=%s", result.code)
             return None
 
     def aggregate(self, candidate: str, results: list[RailResult], context: dict[str, Any] | None = None) -> RailDecisionV2:
@@ -233,12 +245,10 @@ class OutputSupervisor:
             elif raw.allowed:
                 action = RailAction.ALLOW
             else:
-                code = (raw.code or "").upper()
-                if code in {"REVPREC", "CMP", "SCO", "GND"}:
-                    action = RailAction.RETRY
-                elif code in {"HANDOVER", "ATH", "HUMAN"}:
-                    action = RailAction.HANDOVER
-                else:
+                requested_action = str((raw.metadata or {}).get("terminal_action") or "").strip().lower()
+                try:
+                    action = RailAction(requested_action) if requested_action else RailAction.BLOCK
+                except Exception:
                     action = RailAction.BLOCK
             return RailResult(
                 code=raw.code,
@@ -262,6 +272,35 @@ class OutputSupervisor:
 
         return RailResult(code="UNKNOWN_RAIL", action=RailAction.ALLOW, metadata={"raw_type": raw.__class__.__name__})
 
+
+    def _apply_rail_policy(self, result: RailResult, rail: Any) -> RailResult:
+        policy = dict(getattr(rail, "_guardrail_policy", {}) or {})
+        if result.action == RailAction.BLOCK:
+            configured = policy.get("on_deny")
+            if isinstance(configured, dict):
+                configured = configured.get("action")
+            if configured:
+                try:
+                    result.action = RailAction(str(configured).strip().lower())
+                except Exception:
+                    logger.warning("invalid guardrail on_deny action code=%s value=%r", result.code, configured)
+            if result.action == RailAction.BLOCK:
+                mapped_action = self.observability_mapper.action_for(result.code)
+                if mapped_action:
+                    try:
+                        result.action = RailAction(str(mapped_action).strip().lower())
+                        if isinstance(result.metadata, dict):
+                            result.metadata.setdefault("action_source", "observability_mapping")
+                    except Exception:
+                        logger.warning("invalid observability mapping action code=%s value=%r", result.code, mapped_action)
+        remediation = policy.get("on_block") or policy.get("remediation")
+        if not remediation:
+            remediation = self.observability_mapper.remediation_for(result.code)
+        if remediation and isinstance(result.metadata, dict):
+            result.metadata.setdefault("remediation", remediation)
+            result.metadata.setdefault("remediation_source", "rail_policy" if (policy.get("on_block") or policy.get("remediation")) else "observability_mapping")
+        return result
+
     async def apply(self, candidate: str, context: dict[str, Any] | None = None) -> str:
         """Atalho para canais simples que não precisam manipular retry/handover."""
         decision = await self.evaluate(candidate, context)
@@ -270,7 +309,7 @@ class OutputSupervisor:
         if decision.action == RailAction.RETRY:
             return decision.fallback_message
         if decision.action == RailAction.HANDOVER:
-            return "Vou encaminhar seu atendimento para continuidade com um especialista."
+            return self.handover_message
         return decision.fallback_message
 
     def _is_suppressed_legacy_code(self, rail_code: str | None) -> bool:
@@ -289,41 +328,22 @@ class OutputSupervisor:
         for result in results:
             if self._is_suppressed_legacy_code(result.code):
                 continue
-            event = {
-                RailAction.ALLOW: "GRL.002",
-                RailAction.SANITIZE: "GRL.003",
-                RailAction.BLOCK: "GRL.004",
-                RailAction.RETRY: "GRL.005",
-                RailAction.HANDOVER: "GRL.006",
-                RailAction.OBSERVE: "GRL.007",
-            }.get(result.action, "GRL.007")
             rail_code = str(result.code or "UNKNOWN").upper()
             allowed = result.action in {RailAction.ALLOW, RailAction.SANITIZE, RailAction.OBSERVE}
             payload = {
-                "stage": "output",
-                "phase": "output",
-                "component": "guardrail",
-                "rail_code": rail_code,
-                "code": rail_code,
-                "action": result.action.value,
-                "allowed": allowed,
-                "approved": allowed,
-                "reason": result.reason,
+                "stage": "output", "phase": "output", "component": "guardrail",
+                "rail_code": rail_code, "code": rail_code, "action": result.action.value,
+                "allowed": allowed, "approved": allowed, "reason": result.reason,
                 "metadata": result.metadata,
             }
-            await self._emit(event, payload, context)
-
-            # Emit named guardrail events too, so Langfuse can be searched by
-            # the concrete rail name, e.g. REVPREC, instead of only GRL.005.
-            # Legacy catch-all output rails are intentionally suppressed because
-            # they duplicate the calibrated GRL signal and add no business value.
-            if not self._is_suppressed_legacy_code(rail_code):
-                await self._emit(f"guardrail.output.{rail_code}.completed", payload, context)
-                await self._emit(f"GRL.{rail_code}", payload, context)
+            # Semantic events only. Customer/legacy codes belong exclusively to
+            # ObservabilityCodeMapper configuration.
+            await self._emit(f"guardrail.result.{result.action.value}", payload, context)
+            await self._emit(f"guardrail.output.{rail_code.lower()}.completed", payload, context)
 
     async def _emit_final(self, decision: RailDecisionV2, context: dict[str, Any]) -> None:
         await self._emit(
-            "GRL.009",
+            "guardrail.output_supervisor.completed",
             {
                 "action": decision.action.value,
                 "approved": decision.approved,

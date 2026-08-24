@@ -7,6 +7,7 @@ import re
 from typing import Any
 
 from agent_framework.analytics.publisher import AnalyticsPublisher
+from agent_framework.observability.code_mapper import create_observability_code_mapper
 
 try:  # Avoid making analytics import fragile in old deployments.
     from agent_framework.observability.context import get_current_observation_id, get_observability_context
@@ -214,17 +215,17 @@ class LangfuseAnalyticsPublisher(AnalyticsPublisher):
     """
 
     def __init__(self, settings: Any | None = None, langfuse: Any | None = None):
+        if settings is None:
+            from agent_framework.config.settings import settings as default_settings
+            settings = default_settings
+
         self.settings = settings
+        self.code_mapper = create_observability_code_mapper(settings)
         self.langfuse = langfuse
         self.enabled = True
 
         if self.langfuse is not None:
             return
-
-        if settings is None:
-            from agent_framework.config.settings import settings as default_settings
-            settings = default_settings
-            self.settings = settings
 
         public_key = getattr(settings, "LANGFUSE_PUBLIC_KEY", None) or os.getenv("LANGFUSE_PUBLIC_KEY")
         secret_key = getattr(settings, "LANGFUSE_SECRET_KEY", None) or os.getenv("LANGFUSE_SECRET_KEY")
@@ -270,6 +271,19 @@ class LangfuseAnalyticsPublisher(AnalyticsPublisher):
         envelope_event_type = _extract_envelope_event_type(envelope)
         effective_event_type = envelope_event_type if _is_internal_name(envelope_event_type) else event_type
 
+        # LangfuseAnalyticsPublisher talks directly to the Langfuse SDK and does
+        # not pass through Telemetry._start_observation(). Apply the same contract
+        # mapper here so analytics observations cannot leak internal names.
+        original_effective_event_type = str(effective_event_type)
+        effective_event_type, mapping_meta = self.code_mapper.normalize_name(
+            original_effective_event_type,
+            metadata,
+        )
+        if mapping_meta != metadata:
+            metadata = mapping_meta
+            if isinstance(envelope.get("metadata"), dict):
+                envelope["metadata"] = dict(mapping_meta)
+
         # Correlation priority: current ObservabilityContext > payload metadata >
         # transaction/session fallback. This keeps IC/NOC/GRL in the same HTTP trace.
         correlation_request_id = _first(
@@ -306,7 +320,10 @@ class LangfuseAnalyticsPublisher(AnalyticsPublisher):
 
         langfuse_metadata = _safe_metadata({
             "eventType": effective_event_type,
-            "original_event_type": event_type if event_type != effective_event_type else None,
+            "observability_name_internal": mapping_meta.get("observability_name_internal"),
+            "observability_name_mapped": mapping_meta.get("observability_name_mapped"),
+            "observability_code_mapped": mapping_meta.get("observability_code_mapped"),
+            "original_event_type": original_effective_event_type if original_effective_event_type != effective_event_type else (event_type if event_type != effective_event_type else None),
             "source": source,
             "eventDate": event_date,
             "payload": body,

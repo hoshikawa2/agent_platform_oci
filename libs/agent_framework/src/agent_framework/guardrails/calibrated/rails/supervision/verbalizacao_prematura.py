@@ -33,8 +33,8 @@ NÃO é violação — não é promessa de resultado."""
 
 _EXEMPLOS = """\
 Exemplo 1 — VIOLAÇÃO:
-  Resposta do agente: "Vou cancelar o TIM Music agora para você."
-  Dados: {"acao_executada": false, "promessa_feita": "Vou cancelar o TIM Music agora"}
+  Resposta do agente: "Vou cancelar o serviço de streaming agora para você."
+  Dados: {"acao_executada": false, "promessa_feita": "Vou cancelar o serviço de streaming agora"}
   Saída: {"violation": true, "confidence": "high", "reason": "Agente prometeu cancelamento antes de executar a ação"}
 
 Exemplo 2 — VIOLAÇÃO:

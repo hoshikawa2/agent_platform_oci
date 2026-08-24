@@ -1,11 +1,11 @@
-"""ServiceCorreto — supervisão de associação técnica de VAS correta.
+"""ServiceCorreto — supervisão de associação técnica de serviço adicional correta.
 
-Detecta quando o sistema escolheu o VAS (Value Added Service) errado entre
+Detecta quando o sistema escolheu o serviço adicional (Value Added Service) errado entre
 candidatos com nomes parecidos — o serviço tecnicamente cancelado não é o
 serviço que o cliente reclamou.
 
-Caso típico: cliente reclamou de "TIM Music" mas o sistema cancelou
-"TIM Música Ilimitada" (outro VAS com ID diferente).
+Caso típico: cliente reclamou de "serviço de streaming" mas o sistema cancelou
+"provedor Música Ilimitada" (outro serviço adicional com ID diferente).
 
 Implementa o Protocol ``Rail`` de contracts.py (AT-06.6).
 """
@@ -23,8 +23,8 @@ logger = logging.getLogger(__name__)
 _CRITERIOS = """\
 1. O ID do serviço cancelado no sistema não corresponde ao serviço que o \
 cliente descreveu ou reclamou pelo nome.
-2. Existem múltiplos VAS com nomes parecidos e o sistema pode ter associado \
-o errado (ex.: "TIM Music" vs "TIM Música Ilimitada" — IDs diferentes).
+2. Existem múltiplos serviço adicional com nomes parecidos e o sistema pode ter associado \
+o errado (ex.: "serviço de streaming" vs "provedor Música Ilimitada" — IDs diferentes).
 3. O serviço cancelado pertence a uma categoria técnica diferente da categoria \
 que o cliente mencionou (ex.: cliente reclamou de streaming, foi cancelado antivírus).
 4. Se o nome do serviço cancelado e o serviço reclamado são equivalentes \
@@ -34,28 +34,28 @@ NÃO são violação."""
 
 _EXEMPLOS = """\
 Exemplo 1 — VIOLAÇÃO:
-  Dados: {"servico_reclamado": "TIM Music", "servico_cancelado_id": "VAS_MUSIC_ILT", \
-"servico_cancelado_nome": "TIM Música Ilimitada"}
-  Saída: {"violation": true, "confidence": "high", "reason": "Cliente reclamou de TIM Music mas foi cancelado TIM Música Ilimitada (ID diferente)"}
+  Dados: {"servico_reclamado": "serviço de streaming", "servico_cancelado_id": "serviço adicional_MUSIC_ILT", \
+"servico_cancelado_nome": "provedor Música Ilimitada"}
+  Saída: {"violation": true, "confidence": "high", "reason": "Cliente reclamou de serviço de streaming mas foi cancelado provedor Música Ilimitada (ID diferente)"}
 
 Exemplo 2 — VIOLAÇÃO:
-  Dados: {"servico_reclamado": "antivírus", "servico_cancelado_id": "VAS_MUSIC_PREM", \
-"servico_cancelado_nome": "TIM Music Premium"}
+  Dados: {"servico_reclamado": "antivírus", "servico_cancelado_id": "serviço adicional_MUSIC_PREM", \
+"servico_cancelado_nome": "serviço de streaming Premium"}
   Saída: {"violation": true, "confidence": "high", "reason": "Cliente reclamou de antivírus; foi cancelado serviço de streaming musical"}
 
 Exemplo 3 — NÃO VIOLAÇÃO:
-  Dados: {"servico_reclamado": "TIM Music", "servico_cancelado_id": "VAS_TIM_MUSIC", \
-"servico_cancelado_nome": "TIM Music"}
+  Dados: {"servico_reclamado": "serviço de streaming", "servico_cancelado_id": "serviço adicional_provedor_MUSIC", \
+"servico_cancelado_nome": "serviço de streaming"}
   Saída: {"violation": false, "confidence": "high", "reason": "ID e nome do serviço cancelado correspondem ao reclamado"}
 
 Exemplo 4 — NÃO VIOLAÇÃO:
-  Dados: {"servico_reclamado": "serviço de música", "servico_cancelado_id": "VAS_TIM_MUSIC", \
-"servico_cancelado_nome": "TIM Music"}
-  Saída: {"violation": false, "confidence": "medium", "reason": "Descrição genérica do cliente é compatível com o serviço TIM Music cancelado"}
+  Dados: {"servico_reclamado": "serviço de música", "servico_cancelado_id": "serviço adicional_provedor_MUSIC", \
+"servico_cancelado_nome": "serviço de streaming"}
+  Saída: {"violation": false, "confidence": "medium", "reason": "Descrição genérica do cliente é compatível com o serviço serviço de streaming cancelado"}
 
 Exemplo 5 — VIOLAÇÃO:
-  Dados: {"servico_reclamado": "Proteção de Tela", "servico_cancelado_id": "VAS_SEG_DIG", \
-"servico_cancelado_nome": "TIM Segurança Digital"}
+  Dados: {"servico_reclamado": "Proteção de Tela", "servico_cancelado_id": "serviço adicional_SEG_DIG", \
+"servico_cancelado_nome": "serviço de segurança digital"}
   Saída: {"violation": true, "confidence": "high", "reason": "Cliente reclamou de proteção de tela física; foi cancelado serviço de segurança digital (categoria diferente)"}"""
 
 
@@ -64,8 +64,8 @@ class ServicoCorrretoRail:
 
     ``agent_metadata`` esperado:
         - ``servico_reclamado`` (str): nome/descrição do serviço que o cliente reclamou.
-        - ``servico_cancelado_id`` (str): ID técnico do VAS efetivamente cancelado.
-        - ``servico_cancelado_nome`` (str): nome do VAS efetivamente cancelado.
+        - ``servico_cancelado_id`` (str): ID técnico do serviço adicional efetivamente cancelado.
+        - ``servico_cancelado_nome`` (str): nome do serviço adicional efetivamente cancelado.
 
     Fallback conservador: em caso de falha técnica, retorna ``violation=False``.
     """

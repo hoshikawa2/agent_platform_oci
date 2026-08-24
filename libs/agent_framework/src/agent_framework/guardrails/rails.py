@@ -220,7 +220,7 @@ class OutputToxicitySanitizationRail(Guardrail):
 
 
 class OutOfScopeRail(Guardrail):
-    """OOS calibrado: classificador LLM para escopo de contas/faturas TIM."""
+    """OOS calibrado: classificador LLM para escopo de domínio de atendimento configurado."""
 
     code = "OOS"
     stage = "input"
@@ -299,7 +299,10 @@ class PrematureActionRail(Guardrail):
             allowed=bool(out.get("allowed", True)),
             reason=str(out.get("reason") or out.get("label") or "REVPREC avaliado"),
             sanitized_text=text,
-            metadata={"mechanism": "llm_rail", "data": out, "calibrated": True},
+            metadata={
+                "mechanism": "llm_rail", "data": out, "calibrated": True,
+                **({"terminal_action": "retry"} if not bool(out.get("allowed", True)) else {}),
+            },
         )
 
 
@@ -384,7 +387,14 @@ class PhraseologyRail(Guardrail):
         return RailDecision(
             code=self.code, allowed=bool(out.get("allowed", True)),
             reason=str(out.get("reason") or out.get("label") or "FRASEOLOGIA avaliado"),
-            sanitized_text=text, metadata={"mechanism": "llm_rail", "data": out, "calibrated": True},
+            sanitized_text=text, metadata={
+                "mechanism": "llm_rail", "data": out, "calibrated": True,
+                "remediation": {
+                    "type": "rewrite", "max_attempts": 1, "prompt_id": "FALLBACK",
+                    "profile_name": "grl", "component_name": "guardrail.wording.rewrite",
+                    "generation_name": "guardrail.wording.rewrite",
+                },
+            },
         )
 
 
@@ -455,7 +465,10 @@ class ComplianceRail(Guardrail):
             allowed=False,
             reason="Resposta de ajuste sem número de protocolo",
             sanitized_text=text,
-            metadata={"expected_protocols": expected, "mechanism": "deterministic", "calibrated": True},
+            metadata={
+                "expected_protocols": expected, "mechanism": "deterministic", "calibrated": True,
+                "terminal_action": "retry",
+            },
         )
 
 

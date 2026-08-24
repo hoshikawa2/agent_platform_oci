@@ -28,6 +28,7 @@ class GuardrailsConfigBundle:
     retrieval_rails: list[Any] | None = None
     tool_rails: list[Any] | None = None
     raw: dict[str, Any] | None = None
+    supervisor: dict[str, Any] | None = None
 
 
 def _resolve_path(config_path: str | None = None) -> Path:
@@ -115,12 +116,35 @@ def _instantiate_rail(item: dict[str, Any], factories: dict[str, Callable[[], An
     if not _truthy(item.get("enabled"), True):
         return None
     code = str(item.get("code") or item.get("name") or item.get("rail") or "").strip().upper()
+    component_type = str(item.get("type") or "native").strip().lower()
+    if component_type == "external":
+        from agent_framework.extensions import instantiate_external
+        class_path = str(item.get("class") or item.get("class_path") or "").strip()
+        kwargs = dict(item.get("kwargs") or {})
+        rail = instantiate_external(class_path, kwargs=kwargs)
+        if code:
+            # YAML owns the public code, allowing agent-specific names.
+            rail.code = code
+        policy = dict(item.get("policy") or {})
+        if item.get("on_deny") is not None:
+            policy.setdefault("on_deny", item.get("on_deny"))
+        if item.get("on_block") is not None:
+            policy.setdefault("on_block", item.get("on_block"))
+        setattr(rail, "_guardrail_policy", policy)
+        return rail
     if not code:
         return None
     factory = factories.get(code)
     if factory is None:
         raise ValueError(f"Guardrail desconhecido no guardrails.yaml: {code}")
-    return factory()
+    rail = factory()
+    policy = dict(item.get("policy") or {})
+    if item.get("on_deny") is not None:
+        policy.setdefault("on_deny", item.get("on_deny"))
+    if item.get("on_block") is not None:
+        policy.setdefault("on_block", item.get("on_block"))
+    setattr(rail, "_guardrail_policy", policy)
+    return rail
 
 
 def _read_stage(raw: dict[str, Any], stage: str) -> list[Any]:
@@ -165,4 +189,5 @@ def load_guardrails_config(config_path: str | None = None) -> GuardrailsConfigBu
         retrieval_rails=_read_stage(raw, "retrieval"),
         tool_rails=_read_stage(raw, "tool"),
         raw=raw,
+        supervisor=dict(raw.get("output_supervisor") or raw.get("supervisor") or {}),
     )

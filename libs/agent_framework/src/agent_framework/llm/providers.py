@@ -13,6 +13,21 @@ from agent_framework.billing.usage_repository import UsageRepository, UsageRecor
 logger = logging.getLogger("agent_framework.llm")
 
 
+def _normalize_generation_name(telemetry: Any, name: str, metadata: dict[str, Any] | None = None) -> tuple[str, dict[str, Any]]:
+    """Apply the observability contract before an LLM call reaches any tracer.
+
+    This is deliberately done at the provider boundary as well as inside
+    Telemetry.  Guardrail/judge calls supply semantic generation names such as
+    ``guardrail.dlex_in``.  Normalizing here prevents alternate instrumentation
+    paths (including provider wrappers) from observing an unmapped name.
+    """
+    meta = dict(metadata or {})
+    mapper = getattr(telemetry, "code_mapper", None) if telemetry is not None else None
+    if mapper is None or not hasattr(mapper, "normalize_name"):
+        return str(name), meta
+    return mapper.normalize_name(str(name), meta)
+
+
 def _coerce_reasoning_text(value: Any) -> str | None:
     """Normalize provider-specific reasoning payloads without inventing content."""
     if value is None:
@@ -163,12 +178,13 @@ class MockLLMProvider(LLMProvider):
         profile_name = kwargs.get("profile_name", "default")
         component_name = kwargs.get("component_name") or kwargs.get("component") or profile_name or "default"
         generation_name = kwargs.get("generation_name") or f"llm.{component_name}"
+        generation_name, generation_mapping_meta = _normalize_generation_name(self.telemetry, generation_name)
         model = kwargs.get("model") or self.model
         profile_source = kwargs.get("profile_source")
         profile_found = kwargs.get("profile_found")
         profiles_enabled = kwargs.get("profiles_enabled")
         profiles_path = kwargs.get("profiles_path")
-        llm_metadata = {"provider": "mock", "profile_name": profile_name, "component": component_name, "model": model, "profile_source": profile_source, "profile_found": profile_found, "profiles_enabled": profiles_enabled, "profiles_path": profiles_path}
+        llm_metadata = {"provider": "mock", "profile_name": profile_name, "component": component_name, "model": model, "profile_source": profile_source, "profile_found": profile_found, "profiles_enabled": profiles_enabled, "profiles_path": profiles_path, **generation_mapping_meta}
         async with _maybe_generation(
             self.telemetry,
             name=generation_name,
@@ -256,6 +272,12 @@ class OCICompatibleOpenAIProvider(LLMProvider):
             getattr(settings, "ENABLE_LANGFUSE_OPENAI_AUTO_INSTRUMENTATION", None)
             or os.getenv("ENABLE_LANGFUSE_OPENAI_AUTO_INSTRUMENTATION", "false")
         ).strip().lower() in {"1", "true", "yes", "on", "y"}
+        if self.telemetry is not None and use_langfuse_wrapper:
+            logger.warning(
+                "ENABLE_LANGFUSE_OPENAI_AUTO_INSTRUMENTATION=true ignorado porque o provider já recebeu "
+                "Telemetry do framework; instrumentação dupla pode criar observations fora do contrato de mapping."
+            )
+            use_langfuse_wrapper = False
         if getattr(settings, "ENABLE_LANGFUSE", False) and use_langfuse_wrapper:
             try:
                 from langfuse.openai import AsyncOpenAI
@@ -282,6 +304,7 @@ class OCICompatibleOpenAIProvider(LLMProvider):
         profile_name = kwargs.pop("profile_name", None)
         component_name = kwargs.pop("component_name", None) or kwargs.pop("component", None) or profile_name or "default"
         generation_name = kwargs.pop("generation_name", None) or f"llm.{component_name}"
+        generation_name, generation_mapping_meta = _normalize_generation_name(self.telemetry, generation_name)
         effective = self.profile_resolver.resolve(profile_name, **kwargs)
         provider = str(effective.get("provider") or self.provider_name)
         model = str(effective.get("model") or self.model)
@@ -382,6 +405,7 @@ class OCICompatibleOpenAIProvider(LLMProvider):
             "profile_found": profile_found,
             "profiles_enabled": bool(effective.get("profiles_enabled")),
             "profiles_path": effective.get("profiles_path"),
+            **generation_mapping_meta,
         }
 
         async with _maybe_span(
@@ -710,6 +734,7 @@ class OCISDKProvider(LLMProvider):
         profile_name = kwargs.get("profile_name", "default")
         component_name = kwargs.get("component_name") or kwargs.get("component") or profile_name
         generation_name = kwargs.get("generation_name") or f"llm.{component_name}"
+        generation_name, generation_mapping_meta = _normalize_generation_name(self.telemetry, generation_name)
 
         if not compartment_id:
             raise RuntimeError(
@@ -729,6 +754,7 @@ class OCISDKProvider(LLMProvider):
             "component": component_name,
             "profile_name": profile_name,
             "auth_mode": getattr(self.settings, "OCI_AUTH_MODE", "config_file"),
+            **generation_mapping_meta,
         }
 
         async with _maybe_span(

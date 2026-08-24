@@ -74,7 +74,7 @@ def build_coer_prompt(text: str, context: str = "") -> str:
     Returns:
         Prompt cuja resposta esperada é um único caractere: ``1`` ou ``0``.
     """
-    return f"""Você filtra a fala do CLIENTE no atendimento de fatura da TIM. A fala vem de
+    return f"""Você filtra a fala do CLIENTE no atendimento de fatura do provedor. A fala vem de
 transcrição de voz e pode chegar truncada ou trocada. O atendimento é em português:
 frase inteira em INGLÊS é STT quebrado, não cliente bilíngue — responda 0 mesmo que
 ela se entenda ou responda à pergunta do agente; só não vale quando o agente pediu o

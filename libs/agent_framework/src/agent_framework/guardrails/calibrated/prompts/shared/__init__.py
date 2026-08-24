@@ -1,4 +1,4 @@
-"""Componentes compartilhados de prompt para guardrails TIM.
+"""Componentes compartilhados de prompt para guardrails provedor.
 
 Exporta blocos reutilizáveis que todos os prompts de guardrail/supervisão
 devem incluir via interpolação, garantindo consistência entre rails.

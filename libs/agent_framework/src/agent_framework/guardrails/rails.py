@@ -448,25 +448,69 @@ class ComplianceRail(Guardrail):
         requer = ctx.get("tipo_fluxo") == "ajuste" or ctx.get("requer_protocolo") is True
         if not requer:
             return RailDecision(code=self.code, allowed=True, sanitized_text=None, reason="Compliance Anatel não aplicável", metadata={"calibrated": True})
-        expected = list(ctx.get("expected_protocols") or [])
-        if self._PROTOCOL_PATTERN.search(text or ""):
-            return RailDecision(code=self.code, allowed=True, reason="Resposta contém protocolo obrigatório", metadata={"calibrated": True})
-        patched, missing = self._apply_protocol_fallback(text or "", expected)
-        if patched != (text or ""):
+
+        original = text or ""
+        expected = [str(value).strip() for value in (ctx.get("expected_protocols") or []) if str(value).strip()]
+
+        # Quando o workflow informa os protocolos esperados, esses valores são a
+        # fonte de verdade. Valide-os diretamente no texto (cru ou vocalizado)
+        # antes de recorrer ao regex genérico. Isso evita tanto falso negativo
+        # por distância/Markdown quanto falso positivo por um protocolo diferente.
+        if expected:
+            patched, missing = self._apply_protocol_fallback(original, expected)
+            if not missing:
+                return RailDecision(
+                    code=self.code,
+                    allowed=True,
+                    reason="Resposta contém o(s) protocolo(s) esperado(s)",
+                    sanitized_text=None,
+                    metadata={
+                        "expected_protocols": expected,
+                        "protocol_validation": "expected_values",
+                        "mechanism": "deterministic",
+                        "calibrated": True,
+                    },
+                )
+
             return RailDecision(
                 code=self.code,
                 allowed=True,
                 reason="Resposta sem protocolo obrigatório; protocolo anexado deterministicamente",
                 sanitized_text=patched,
-                metadata={"missing_protocols_spoken": missing, "expected_protocols": expected, "mechanism": "deterministic", "calibrated": True},
+                metadata={
+                    "missing_protocols_spoken": missing,
+                    "expected_protocols": expected,
+                    "protocol_validation": "expected_values",
+                    "mechanism": "deterministic",
+                    "calibrated": True,
+                },
             )
+
+        # Compatibilidade para fluxos legados que exigem protocolo, mas não
+        # fornecem expected_protocols: nesse caso ainda usamos o reconhecimento
+        # genérico por regex.
+        if self._PROTOCOL_PATTERN.search(original):
+            return RailDecision(
+                code=self.code,
+                allowed=True,
+                reason="Resposta contém protocolo obrigatório",
+                metadata={
+                    "protocol_validation": "generic_regex",
+                    "mechanism": "deterministic",
+                    "calibrated": True,
+                },
+            )
+
         return RailDecision(
             code=self.code,
             allowed=False,
             reason="Resposta de ajuste sem número de protocolo",
             sanitized_text=text,
             metadata={
-                "expected_protocols": expected, "mechanism": "deterministic", "calibrated": True,
+                "expected_protocols": expected,
+                "protocol_validation": "generic_regex",
+                "mechanism": "deterministic",
+                "calibrated": True,
                 "terminal_action": "retry",
             },
         )

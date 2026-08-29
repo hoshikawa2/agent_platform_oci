@@ -20,3 +20,16 @@ async def test_pause_resume_does_not_repeat_previous_action():
     after = [item for item in resumed.trace if item.get("action") == "preparar_operacao"]
     assert len(after) == 1
     assert resumed.state["vars"]["decidir"]["confirmado"] is True
+
+
+def test_pause_resume_example_documents_semantic_classifier():
+    from pathlib import Path
+    import yaml
+
+    project = Path(__file__).resolve().parents[1]
+    data = yaml.safe_load((project / "workflows" / "confirmacao.v1.yaml").read_text(encoding="utf-8"))
+    perguntar = next(node for node in data["nodes"] if node["id"] == "perguntar")
+    expected = perguntar["pause"]["expected_input"]
+    assert expected["reprompt"] == "Não entendi. Responda sim ou não."
+    assert expected["semantic_classifier"]["enabled"] is True
+    assert "{{ allowed_values }}" in expected["semantic_classifier"]["prompt"]

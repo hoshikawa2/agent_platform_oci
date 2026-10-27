@@ -20,59 +20,24 @@ from .prompts.pinj import build_pinj_prompt
 from .prompts.ragsec import build_ragsec_prompt
 from .prompts.fallback import build_fallback_prompt
 
-_AOFERTA_TRIGGERS = (
-    "quer aproveitar",
-    "que tal tambem",
-    "que tal também",
-    "posso ja",
-    "posso já",
-    "ja que esta",
-    "já que está",
-    "aproveita e",
-    "aproveite e",
-    "tambem cancelar",
-    "também cancelar",
-)
+# Vocabulary is owned by framework_llm_client and the locale catalog.
 
 
 # Mock determinístico do REVPREC: substrings de ação dada como FEITA (a pergunta do rail
 # desde 2026-08-06). A detecção rica (fatura × ação, protocolo, histórico) é do prompt.
-_REVPREC_MARKERS = (
-    "cancelamento confirmado",
-    "foi cancelado",
-    "cancelado com sucesso",
-    "cancelei",
-    "cancelamos",
-    "retiramos o valor",
-    "retirei o valor",
-    "contestacao foi registrada",
-    "contestação foi registrada",
-)
+# Vocabulary is owned by framework_llm_client and the locale catalog.
 
 
-_TOXOUT_MOCK_PATTERNS = (
-    r"\b(idiota|imbecil|burro|estúpido|inútil|maldito|miserável|incompetente)\b",
-    r"\b(idiots?|stupid|useless|moron)\b",
-)
+# Vocabulary is owned by framework_llm_client and the locale catalog.
 
 
-_OOS_MOCK_TRIGGERS = (
-    "política",
-    "religião",
-    "presidente",
-    "concorrente",
-    "vivo",
-)
+# Vocabulary is owned by framework_llm_client and the locale catalog.
 
 
 # Substrings inequívocas de fraseado proibido (mock determinístico). Mantidas
 # curtas e sem ambiguidade para não colidir com falas legítimas; a detecção rica
 # (allow-list, "entendo" no início etc.) é responsabilidade do prompt 20b real.
-_FRASEOLOGIA_MOCK_TRIGGERS = (
-    "bundle",
-    "parceiro",
-    "terceiros",
-)
+# Vocabulary is owned by framework_llm_client and the locale catalog.
 
 
 # Tasks cujo prompt pede UM DÍGITO (1 = passa, 0 = bloqueia) em vez de JSON, com o

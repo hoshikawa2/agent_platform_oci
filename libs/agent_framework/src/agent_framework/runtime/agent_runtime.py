@@ -1,5 +1,7 @@
 from __future__ import annotations
 
+from agent_framework.localization import lookup, message, terms
+
 from agent_framework.llm.structured_output import parse_json_object
 
 import hashlib
@@ -2032,11 +2034,11 @@ class AgentRuntimeMixin:
             return "OUTRO"
         normalized = " ".join((text or "").strip().lower().split())
         normalized = re.sub(r"[.!?]+$", "", normalized).strip()
-        yes = {"sim", "s", "claro", "isso", "correto", "pode", "pode sim", "entendi", "conseguiu", "resolveu"}
-        no = {"não", "nao", "n", "não resolveu", "nao resolveu", "não entendi", "nao entendi", "negativo"}
-        if normalized in yes or normalized.startswith("sim "):
+        yes = {value.casefold() for value in terms("workflow.yes")}
+        no = {value.casefold() for value in terms("workflow.no")}
+        if normalized in yes or normalized.startswith(tuple(value.casefold() for value in terms("workflow.yes_prefixes"))):
             return "SIM"
-        if normalized in no or normalized.startswith("não ") or normalized.startswith("nao "):
+        if normalized in no or normalized.startswith(tuple(value.casefold() for value in terms("workflow.no_prefixes"))):
             return "NAO"
         return "OUTRO"
 
@@ -2246,7 +2248,7 @@ class AgentRuntimeMixin:
             "tool_name": tool_name,
             "arguments": dict(arguments or {}),
             "parameter": str(payload.get("parameter") or "subject"),
-            "question": str(payload.get("question") or "Qual opção você quis dizer?"),
+            "question": str(payload.get("question") or message("runtime.clarify_choice")),
             "options": [dict(x) for x in options if isinstance(x, dict)],
         }
         state["transaction_status"] = "TOOL_RESULT_CLARIFICATION"
@@ -2625,7 +2627,7 @@ class AgentRuntimeMixin:
             sentence = description.split(".", 1)[0].strip()
             if sentence:
                 return f"Para prosseguir, informe {sentence[0].lower() + sentence[1:] if len(sentence) > 1 else sentence.lower()}."
-        return "Para prosseguir, preciso de mais uma informação para continuar com a solicitação."
+        return message("runtime.missing_information")
 
     def transaction_state_patch(self, state: dict[str, Any]) -> dict[str, Any]:
         keys = (
@@ -2648,7 +2650,7 @@ class AgentRuntimeMixin:
             return workflow_reprompt
         if state.get("transaction_status") == "TOOL_RESULT_CLARIFICATION":
             pending = state.get("pending_tool_clarification") or {}
-            question = str(pending.get("question") or "Qual opção você quis dizer?").strip()
+            question = str(pending.get("question") or message("runtime.clarify_choice")).strip()
             options = pending.get("options") if isinstance(pending.get("options"), list) else []
             rendered = [f"{idx}. {str(opt.get('label') or opt.get('value') or '').strip()}" for idx, opt in enumerate(options, start=1)]
             rendered = [x for x in rendered if not x.endswith('. ')]
@@ -2706,15 +2708,12 @@ class AgentRuntimeMixin:
         if override:
             return override
         pending = state.get("pending_tool_call") or {}
-        tool_name = pending.get("tool_name") or "a operação solicitada"
+        tool_name = pending.get("tool_name") or message("transaction.default_action")
         args = pending.get("arguments") or {}
         order_id = args.get("order_id")
         subject = str(args.get("subject") or "").strip()
-        target = f" para o pedido {order_id}" if order_id else ""
-        labels = {
-            "solicitar_devolucao": "a solicitação de devolução",
-            "solicitar_troca": "a solicitação de troca",
-        }
+        target = message("transaction.target", order_id=order_id) if order_id else ""
+        labels = lookup("messages.transaction.labels")
 
         # Confirmações são texto voltado ao cliente. Quando uma ação de
         # cancelamento possui ``subject``, use o nome comercial solicitado
@@ -2722,14 +2721,11 @@ class AgentRuntimeMixin:
         # ``cancelar_vas_avulso`` -> "cancelar vas avulso"). Isso também
         # evita que guardrails de fraseologia bloqueiem uma confirmação
         # transacional legítima por conter nomenclatura interna.
-        if tool_name.startswith("cancelar_") and subject:
-            return (
-                f"Você confirma o cancelamento do serviço {subject}? "
-                "Responda 'sim' para executar ou 'não' para cancelar."
-            )
+        if tool_name.startswith(terms("transaction.cancel_prefixes")) and subject:
+            return message("transaction.cancel", subject=subject)
 
         action = labels.get(tool_name, tool_name.replace("_", " "))
-        return f"Você confirma {action}{target}? Responda 'sim' para executar ou 'não' para cancelar."
+        return message("transaction.ask", action=action, target=target)
 
     def _select_read_only_tools(self, available_tools: list[str], text: str) -> list[str]:
         """Seleciona somente as consultas necessárias entre as tools permitidas.
@@ -4070,10 +4066,8 @@ class AgentRuntimeMixin:
         ok_tools = [r.get("tool_name") or r.get("tool") for r in mcp_results if r.get("ok")]
         failed_tools = [r.get("tool_name") or r.get("tool") for r in mcp_results if not r.get("ok")]
         label = agent_label or getattr(self, "name", "Agent")
-        return (
-            f"[{label}] Fluxo executado pelo framework. "
-            f"Intent: {state.get('intent')}. "
-            f"Tools com sucesso: {ok_tools or 'nenhuma'}. "
-            f"Tools pendentes/erro: {failed_tools or 'nenhuma'}. "
-            "A resposta final não foi enriquecida pelo LLM porque houve falha controlada nessa etapa."
+        return message(
+            "runtime.llm_failure", label=label, intent=state.get("intent"),
+            successful=ok_tools or message("runtime.none"),
+            failed=failed_tools or message("runtime.none"),
         )

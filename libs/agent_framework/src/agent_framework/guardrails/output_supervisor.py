@@ -1,5 +1,7 @@
 from __future__ import annotations
 
+from agent_framework.localization import message
+
 import logging
 from typing import Any, Iterable
 
@@ -69,8 +71,8 @@ class OutputSupervisor:
             self.rails.append(LLMOutputGRLRail(llm, fail_closed=llm_fail_closed))
         self.llm = llm
         supervisor_cfg = dict(self.guardrails_config.supervisor or {})
-        self.fallback_message = fallback_message or supervisor_cfg.get("fallback_message") or "Guardrail validation failed."
-        self.handover_message = supervisor_cfg.get("handover_message") or self.fallback_message
+        self._fallback_message = fallback_message or supervisor_cfg.get("fallback_message")
+        self._handover_message = supervisor_cfg.get("handover_message")
         self.max_retries = int(supervisor_cfg.get("max_retries", max_retries))
         self.observer = observer
         self.fail_closed_action = fail_closed_action
@@ -81,6 +83,22 @@ class OutputSupervisor:
             fail_fast=fail_fast, observer=observer, stage="output",
             observability_mapper=self.observability_mapper,
         )
+
+    @property
+    def fallback_message(self) -> str:
+        return self._fallback_message or message("guardrails.validation_failed")
+
+    @fallback_message.setter
+    def fallback_message(self, value: str | None) -> None:
+        self._fallback_message = value
+
+    @property
+    def handover_message(self) -> str:
+        return self._handover_message or self.fallback_message
+
+    @handover_message.setter
+    def handover_message(self, value: str | None) -> None:
+        self._handover_message = value
 
     async def evaluate(self, candidate: str, context: dict[str, Any] | None = None) -> RailDecisionV2:
         ctx = dict(context or {})

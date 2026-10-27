@@ -1,5 +1,7 @@
 from __future__ import annotations
 
+from agent_framework.localization import terms
+
 from agent_framework.llm.structured_output import parse_json_object
 
 import json
@@ -13,9 +15,7 @@ from .session_store import InMemoryGlobalSessionStore
 
 logger = logging.getLogger("agent_framework.global_supervisor")
 
-_TERMINAL_WORDS = {
-    "obrigado", "obrigada", "valeu", "tchau", "encerrar", "fim", "cancelar atendimento"
-}
+# Terminal vocabulary is read from the selected locale at request time.
 
 
 class GlobalSupervisorRouter:
@@ -213,10 +213,10 @@ class GlobalSupervisorRouter:
         n = self._normalize(text)
         if not n:
             return True
-        if n in _TERMINAL_WORDS:
+        if n in {self._normalize(value) for value in terms("global_router.terminal")}:
             return False
         tokens = n.split()
-        followup_markers = ["esse", "essa", "isso", "valor", "ele", "ela", "tambem", "e ", "entao", "nesse", "nessa"]
+        followup_markers = [self._normalize(value) for value in terms("global_router.followup")]
         return len(tokens) <= 6 or any(marker in n for marker in followup_markers)
 
     def _extract_text(self, request: GlobalRouteRequest) -> str:

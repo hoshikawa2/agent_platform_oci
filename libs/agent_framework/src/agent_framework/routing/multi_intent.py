@@ -1,5 +1,7 @@
 from __future__ import annotations
 
+from agent_framework.localization import message, terms
+
 import re
 import unicodedata
 import uuid
@@ -38,11 +40,10 @@ class MultiIntentPlanner:
     Execution remains owned by the agent/workflow runtime.
     """
 
-    _SPLIT = re.compile(r"\s*(?:[.!?]+|,|;|\be\b|\bmas\b|\btamb[eé]m\b)\s*", re.I)
-    _CONFIRM_WITH_REMAINDER = re.compile(
-        r"^\s*(?:sim|s|pode|pode\s+sim|isso\s+mesmo|claro|ok|confirmo)\s*(?:,|;|\be\b)\s*(.+)$",
-        re.I,
-    )
+    @classmethod
+    def _split_clauses(cls, text: str) -> list[str]:
+        words = "|".join(re.escape(value) for value in terms("multi_intent.conjunctions"))
+        return re.split(r"\s*(?:[.!?]+|,|;|\b(?:" + words + r")\b)\s*", str(text or ""), flags=re.I)
 
     def __init__(
         self,
@@ -109,19 +110,18 @@ class MultiIntentPlanner:
         """Return whether a turn is worth sending to the semantic fallback."""
         clauses = [
             part.strip(" .")
-            for part in self._SPLIT.split(str(text or ""))
+            for part in self._split_clauses(str(text or ""))
             if part.strip(" .")
         ]
         if len(clauses) < 2:
             return False
-        return any(
-            self._looks_like_request(clause) or self._intent_for_clause(clause)
-            for clause in clauses
-        )
+        return True
 
     @classmethod
     def confirmation_remainder(cls, text: str) -> str | None:
-        match = cls._CONFIRM_WITH_REMAINDER.match(str(text or ""))
+        prefixes = "|".join(re.escape(value) for value in sorted(terms("multi_intent.confirmation_prefixes"), key=len, reverse=True))
+        conjunctions = "|".join(re.escape(value) for value in terms("multi_intent.conjunctions"))
+        match = re.match(r"^\s*(?:" + prefixes + r")\s*(?:,|;|\b(?:" + conjunctions + r")\b)\s*(.+)$", str(text or ""), flags=re.I)
         return match.group(1).strip() if match is not None else None
 
     @staticmethod
@@ -133,13 +133,8 @@ class MultiIntentPlanner:
     @classmethod
     def _looks_like_request(cls, clause: str) -> bool:
         normalized = cls._normalize(clause)
-        return bool(re.search(
-            r"\b(quero|preciso|mandar|manda|mande|enviar|envia|envie|gerar|gera|gere|"
-            r"alterar|altera|altere|mudar|muda|mude|consultar|consulta|consulte|"
-            r"cancelar|cancela|cancele|explicar|explica|explique|mostrar|mostra|mostre|"
-            r"falar|comprar)\b",
-            normalized,
-        ))
+        verbs = "|".join(re.escape(cls._normalize(value)) for value in terms("multi_intent.request_verbs"))
+        return bool(re.search(r"\b(?:" + verbs + r")\b", normalized))
 
     @staticmethod
     def _off_context(clause: str, operation_id: str) -> PlannedIntent:
@@ -149,7 +144,7 @@ class MultiIntentPlanner:
             agent="",
             source_text=clause,
             disposition="unsupported",
-            message=f"Sobre {clause}, não consigo ajudar nesta jornada.",
+            message=message("multi_intent.unsupported", subject=clause),
             status="pending",
         )
 
@@ -253,7 +248,7 @@ class MultiIntentPlanner:
     def plan(self, text: str) -> MultiIntentPlan | None:
         if not self.enabled:
             return None
-        clauses = [part.strip(" .") for part in self._SPLIT.split(str(text or "")) if part.strip(" .")]
+        clauses = [part.strip(" .") for part in self._split_clauses(str(text or "")) if part.strip(" .")]
         operations: list[PlannedIntent] = []
         unknown_clauses: list[str] = []
         seen: set[str] = set()

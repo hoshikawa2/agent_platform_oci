@@ -1,0 +1,206 @@
+tools:
+  consultar_fatura:
+    description: Retrieves summarized invoice data by msisdn/invoice_id.
+    mcp_server: telecom
+    enabled: true
+    args_schema:
+      msisdn:
+        type: string
+        label: the phone number
+        description: Customer phone line number (MSISDN) used to look up telecom information.
+        user_prompt: Please provide the phone number you want to look up.
+      invoice_id:
+        type: string
+        label: the invoice ID
+        description: Invoice ID the customer wants to look up.
+        user_prompt: Please provide the invoice ID you want to look up.
+    selection_keywords:
+    - fatura
+    - conta
+    - boleto
+    response:
+      mode: renderer
+      renderer: telecom.invoice
+  consultar_pagamentos:
+    description: Retrieves customer payment history.
+    mcp_server: telecom
+    enabled: true
+    args_schema:
+      msisdn:
+        type: string
+        label: the phone number
+        description: Customer phone line number (MSISDN) used to look up telecom information.
+        user_prompt: Please provide the phone number you want to look up.
+    selection_keywords:
+    - pagamento
+    - pagamentos
+  consultar_plano:
+    description: Retrieves the active plan and commercial attributes.
+    mcp_server: telecom
+    enabled: true
+    args_schema:
+      msisdn:
+        type: string
+        label: the phone number
+        description: Customer phone line number (MSISDN) used to look up telecom information.
+        user_prompt: Please provide the phone number you want to look up.
+      asset_id:
+        type: string
+        label: the plan or asset ID
+        description: Plan or commercial asset ID associated with the customer.
+        user_prompt: Please provide the plan or asset ID you want to look up.
+    selection_keywords:
+    - plano
+    response:
+      mode: renderer
+      renderer: telecom.plan
+  listar_servicos:
+    description: Lists active services and value-added services.
+    mcp_server: telecom
+    enabled: true
+    args_schema:
+      msisdn:
+        type: string
+        label: the phone number
+        description: Customer phone line number (MSISDN) used to look up telecom information.
+        user_prompt: Please provide the phone number you want to look up.
+    selection_keywords:
+    - serviços
+    - servicos
+    - vas
+  consultar_pedido:
+    description: Retrieves retail order by order_id/customer_id.
+    mcp_server: retail
+    enabled: true
+    args_schema:
+      order_id:
+        type: string
+        label: the order number
+        description: Order ID the customer wants to look up.
+        user_prompt: Please provide the order number you want to look up.
+      customer_id:
+        type: string
+        label: the customer ID
+        description: Customer ID associated with the retail order.
+        user_prompt: Please provide the customer ID.
+    selection_keywords:
+    - consultar pedido
+    - status do pedido
+    - pedido
+    response:
+      mode: renderer
+      renderer: retail.order
+  consultar_entrega:
+    description: Retrieves order delivery and tracking details.
+    mcp_server: retail
+    enabled: true
+    args_schema:
+      order_id:
+        type: string
+        label: the order number
+        description: Order ID whose delivery or tracking details will be retrieved.
+        user_prompt: Please provide the order number you want to track.
+    selection_keywords:
+    - entrega
+    - rastreio
+    - rastreamento
+    - transportadora
+    - previsão
+    response:
+      mode: renderer
+      renderer: retail.delivery
+  validar_cancelamento_pedido:
+    description: Prevalidates an order cancellation without performing transactional side effects.
+    mcp_server: retail
+    enabled: true
+    tool_type: internal
+    confirmation_required: false
+    requires: [order_id]
+    args_schema:
+      order_id:
+        type: string
+        label: the order number
+        description: Order ID to prevalidate for cancellation.
+        user_prompt: Please provide the order number you want to cancel.
+      target_tool:
+        type: string
+        label: the target operation
+        description: Nome interno da operação transacional que será pre-validada; normalmente preenchido pelo runtime e 
+          não solicitado ao usuário.
+    selection_keywords: []
+
+  cancelar_pedido:
+    description: Simulates cancellation of a retail order.
+    mcp_server: retail
+    enabled: true
+    tool_type: action
+    requires:
+    - order_id
+    confirmation_required: true
+    args_schema:
+      order_id:
+        type: string
+        label: the order number
+        description: Order ID the customer wants to cancel.
+        user_prompt: Please provide the order number you want to cancel.
+    selection_keywords:
+    - cancelar pedido
+    - cancelamento do pedido
+    - cancelar compra
+    - cancelar a compra
+
+
+  solicitar_troca:
+    description: Simulates opening an exchange request.
+    mcp_server: retail
+    enabled: true
+    tool_type: action
+    requires:
+    - order_id
+    - reason
+    confirmation_required: true
+    args_schema:
+      order_id:
+        type: string
+        label: the order number
+        description: Order ID for which the customer requests an exchange.
+        user_prompt: Please provide the order number for the exchange.
+      reason:
+        type: string
+        label: the reason for the exchange
+        description: Customer-provided reason for requesting an exchange.
+        user_prompt: What is the reason for the exchange?
+    selection_keywords:
+    - solicitar troca
+    - trocar
+    - troca
+    - defeito
+    - quebrado
+  solicitar_devolucao:
+    description: Simulates opening a return request.
+    mcp_server: retail
+    enabled: true
+    tool_type: action
+    requires:
+    - order_id
+    - reason
+    confirmation_required: true
+    args_schema:
+      order_id:
+        type: string
+        label: the order number
+        description: Order ID for which the customer requests a return.
+        user_prompt: Please provide the order number for the return.
+      reason:
+        type: string
+        label: the reason for the return
+        description: Customer-provided reason for requesting a return.
+        user_prompt: What is the reason for the return?
+    selection_keywords:
+    - solicitar devolução
+    - solicitar devolucao
+    - devolver pedido
+    - devolver
+    - devolução
+    - devolucao
+    - arrependimento

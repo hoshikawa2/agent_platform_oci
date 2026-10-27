@@ -1,5 +1,7 @@
 from __future__ import annotations
 
+from agent_framework.localization import message
+
 from typing import Any
 
 
@@ -54,11 +56,11 @@ def expected_input_reprompt(expected_input: dict[str, Any] | None, *, pause_prom
     allowed = [str(x).strip() for x in (contract.get("allowed_values") or []) if str(x).strip()]
     if allowed:
         rendered = ", ".join(allowed)
-        return f"Não entendi. Responda com uma das opções: {rendered}."
+        return message("workflow.invalid_option", options=rendered)
     prompt = str(pause_prompt or "").strip()
     if prompt:
-        return f"Não entendi. {prompt}"
-    return "Não entendi sua resposta. Por favor, tente novamente."
+        return message("workflow.retry_prompt", prompt=prompt)
+    return message("workflow.retry")
 
 def has_semantic_classifier(expected_input: dict[str, Any] | None) -> bool:
     """Whether an enumerated contract opts in to agent-defined semantic classification."""

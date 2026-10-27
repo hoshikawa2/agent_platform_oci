@@ -1,5 +1,7 @@
 from __future__ import annotations
 
+from agent_framework.localization import message
+
 import os
 from typing import Any
 
@@ -194,7 +196,7 @@ class GuardrailPipeline:
         current, decisions = await self._run(text, context or {}, self.output_rails, stage="output")
         if any((not decision.allowed and decision.code == "REVPREC") for decision in decisions):
             return (
-                "Não posso confirmar essa ação sem validação operacional. Posso explicar o próximo passo.",
+                message("guardrails.operational_validation"),
                 decisions,
             )
         return current, decisions

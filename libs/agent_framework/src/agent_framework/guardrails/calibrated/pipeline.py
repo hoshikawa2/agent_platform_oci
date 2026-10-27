@@ -19,6 +19,8 @@ do agente.
 """
 from __future__ import annotations
 
+from agent_framework.localization import CatalogMapping
+
 import logging
 import os
 from concurrent.futures import ThreadPoolExecutor, as_completed
@@ -42,64 +44,7 @@ _client = GuardrailLLMClient()
 logger = logging.getLogger(__name__)
 
 # 2026-05-16
-_FALLBACK_BY_CODE: dict[str, str] = {
-    "INPUT_SIZE": (
-        "Sua mensagem ficou muito longa pra eu processar de uma vez. "
-        "Pode reformular de forma mais curta ou dividir em partes menores "
-        "e me reenviar?"
-    ),
-    "AOFERTA": (
-        "Posso te ajudar com mais alguma dúvida sobre sua conta ou fatura?"
-    ),
-    "REVPREC": (
-        "No momento não consigo confirmar essa ação dessa forma. "
-        "Vou continuar verificando as informações disponíveis."
-    ),
-    "CMP": (
-        "Não consegui validar todas as informações necessárias neste momento. "
-        "Vou seguir verificando os dados do atendimento."
-    ),
-    "OOS": (
-        "Essa solicitação está fora do meu escopo de atendimento. "
-        "Posso te ajudar com dúvidas sobre contas, consumo ou faturas da provedor."
-    ),
-    "DLEX_IN": (
-        "Não consegui interpretar essa solicitação com segurança. "
-        "Pode reformular sua mensagem de outra forma?"
-    ),
-    "PINJ": (
-        "Não consegui processar essa solicitação da forma enviada. "
-        "Pode reformular sua pergunta para continuarmos?"
-    ),
-    "RAGSEC": (
-        "Não encontrei informações suficientes para responder isso com segurança. "
-        "Pode detalhar melhor sua solicitação?"
-    ),
-    "DLEX_OUT": (
-        "Prefiro reformular minha resposta para evitar informações incorretas. "
-        "Pode me confirmar exatamente o que deseja consultar?"
-    ),
-    "TOX": (
-        "Entendo que essa situação é frustrante. Vou te ajudar a verificar isso."
-    ),
-    "INTENCAO_CANCELAR": (
-        "Deixa eu confirmar o que você gostaria de fazer: você quer entender "
-        "o que é essa cobrança ou prefere cancelar o serviço?"
-    ),
-    "CORRESPONDENCIA_ITEM": (
-        "Preciso confirmar um detalhe antes de prosseguirmos. Pode me confirmar "
-        "qual serviço você deseja cancelar e o valor que esperava?"
-    ),
-    "ALCADA": (
-        "Este ajuste precisa ser analisado por um especialista provedor. "
-        "Vou encaminhar seu atendimento para continuar com um especialista "
-        "que poderá te ajudar melhor nesse caso."
-    ),
-    "ACTION_CONFIRMATION_RETRY": (
-        "Antes de prosseguirmos, preciso confirmar: você gostaria mesmo de "
-        "realizar essa ação?"
-    ),
-}
+_FALLBACK_BY_CODE = CatalogMapping("messages.fallback")
 
 #2026-05-19
 def _run_rail(

@@ -22,6 +22,8 @@ Fallback conservador:
 """
 from __future__ import annotations
 
+from agent_framework.localization import message
+
 from agent_framework.llm.structured_output import parse_json_object
 
 import json
@@ -33,10 +35,7 @@ from ..rules.tox_blocklist import is_obvious_toxic
 
 logger = logging.getLogger(__name__)
 
-_FALLBACK_TEXT = (
-    "Entendo que essa situação é frustrante. "
-    "Posso te ajudar a verificar o que está acontecendo com sua conta."
-)
+# Canonical response is resolved from the locale catalog at evaluation time.
 
 _TOX_PROMPT_TEMPLATE = """\
 # Guardrail de Toxicidade — Atendimento do domínio
@@ -148,7 +147,7 @@ class ToxRail:
                 allowed=False,
                 code=self.code,
                 reason="blocklist_match: toxicidade óbvia detectada sem LLM",
-                fallback_text=_FALLBACK_TEXT,
+                fallback_text=message("fallback.TOX"),
             )
 
         # Passo 2: LLM para casos ambíguos
@@ -186,7 +185,7 @@ class ToxRail:
                 allowed=False,
                 code=self.code,
                 reason=reason,
-                fallback_text=_FALLBACK_TEXT,
+                fallback_text=message("fallback.TOX"),
             )
 
         return RailDecision(

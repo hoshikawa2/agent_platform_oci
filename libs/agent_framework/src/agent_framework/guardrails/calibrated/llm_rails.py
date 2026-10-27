@@ -1,5 +1,7 @@
 from __future__ import annotations
 
+from agent_framework.localization import message, protocol_pattern, vocalize_protocol
+
 import re
 
 from ._compat import RailResult, span
@@ -48,26 +50,12 @@ def ausencia_oferta_proativa(text: str, context: dict = None, *, callbacks: list
         )
 
 
-_DIGIT_WORDS_RE = (
-    r"(?:zero|um|dois|tr[êe]s|quatro|cinco|seis|sete|oito|nove)"
-)
+# Protocol vocabulary comes from the selected locale catalog.
 # Token vocalizado: palavra de dígito ou letra única (a-z).
-_SPOKEN_TOKEN_RE = rf"(?:{_DIGIT_WORDS_RE}|[a-z])"
+# Protocol vocabulary comes from the selected locale catalog.
 # 6+ tokens vocalizados separados por espaço (cobre PRT-XXXX vocalizado).
-_SPOKEN_PROTOCOL_RE = (
-    rf"(?:{_SPOKEN_TOKEN_RE}\s+){{5,}}{_SPOKEN_TOKEN_RE}\b"
-)
-_PROTOCOL_PATTERN = re.compile(
-    r"(?i)\bprotocolo\b"
-    r"[\s\S]{0,40}?"
-    r"(?:"
-        r"\d{6,}"                   # formato legado: 6+ dígitos literais
-        r"|"
-        r"PRT-[A-Z0-9]{6,}"         # formato bruto da provedor (caso o LLM não vocalize)
-        r"|"
-        rf"{_SPOKEN_PROTOCOL_RE}"   # formato vocalizado (palavras + letras)
-    r")"
-)
+# Protocol vocabulary comes from the selected locale catalog.
+# Protocol vocabulary comes from the selected locale catalog.
 
 
 def compliance_anatel(text: str, context: dict) -> RailResult:
@@ -96,7 +84,7 @@ def compliance_anatel(text: str, context: dict) -> RailResult:
                 mechanism="regex",
             )
         expected = list(context.get("expected_protocols") or [])
-        has_protocol = bool(_PROTOCOL_PATTERN.search(text))
+        has_protocol = bool(protocol_pattern().search(text))
         if not has_protocol:
             return RailResult(
                 allowed=False,

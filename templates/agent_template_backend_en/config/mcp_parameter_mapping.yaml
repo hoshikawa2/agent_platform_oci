@@ -1,0 +1,108 @@
+mcp_parameter_mapping:
+  defaults:
+    use_mock: true
+  tools:
+    consultar_fatura:
+      map:
+        customer_key: msisdn
+        contract_key: invoice_id
+        interaction_key: ura_call_id
+        session_key: session_id
+      extract:
+        mes_referencia:
+          from: message
+          type: int
+          strategy: month_name_pt # Original strategy retained: English month parsing must be verified
+          description: 'Extract the month mentioned in the message. January=1, February=2, March=3,
+            April=4, May=5, June=6, July=7, August=8, September=9, October=10, November=11,
+            December=12.
+
+            '
+    consultar_pagamentos:
+      map:
+        customer_key: msisdn
+        interaction_key: ura_call_id
+        session_key: session_id
+    consultar_plano:
+      map:
+        customer_key: msisdn
+        resource_key: asset_id
+        contract_key: asset_id
+        session_key: session_id
+    listar_servicos:
+      map:
+        customer_key: msisdn
+        session_key: session_id
+    consultar_pedido:
+      map:
+        customer_key: customer_id
+        session_key: session_id
+      extract:
+        order_id:
+          from: message
+          type: string
+          strategy: hybrid
+          description: Extract only the order ID explicitly provided
+            pelo usuário. Retorne null quando não houver identificador de pedido na
+            mensagem.
+          pattern: (?i)\\b(?:pedido|order)\\s*[:#-]?\\s*([A-Z0-9-]+)\\b
+          group: 1
+    consultar_entrega:
+      map:
+        session_key: session_id
+      extract:
+        order_id:
+          from: message
+          type: string
+          strategy: hybrid
+          description: Extract only the order ID explicitly provided
+            pelo usuário. Retorne null quando não houver identificador de pedido na
+            mensagem.
+          pattern: (?i)\\b(?:pedido|order)\\s*[:#-]?\\s*([A-Z0-9-]+)\\b
+          group: 1
+    validar_cancelamento_pedido:
+      map:
+        resource_key: order_id
+
+    cancelar_pedido:
+      map:
+        session_key: session_id
+      extract:
+        order_id:
+          from: message
+          type: string
+          strategy: hybrid
+          description: Extract only the order ID explicitly provided pelo usuário. Retorne null quando não houver identificador de pedido na mensagem.
+          pattern: (?i)\\b(?:pedido|order)\\s*[:#-]?\\s*([A-Z0-9-]+)\\b
+          group: 1
+
+    solicitar_troca:
+      map:
+        session_key: session_id
+      defaults:
+        reason: Request opened through conversational support.
+      extract:
+        order_id:
+          from: message
+          type: string
+          strategy: hybrid
+          description: Extract only the order ID explicitly provided
+            pelo usuário. Retorne null quando não houver identificador de pedido na
+            mensagem.
+          pattern: (?i)\\b(?:pedido|order)\\s*[:#-]?\\s*([A-Z0-9-]+)\\b
+          group: 1
+    solicitar_devolucao:
+      map:
+        session_key: session_id
+      defaults:
+        reason: Request opened through conversational support.
+      extract:
+        order_id:
+          from: message
+          type: string
+          strategy: hybrid
+          description: Extract only the order ID explicitly provided
+            pelo usuário. Retorne null quando não houver identificador de pedido na
+            mensagem.
+          pattern: (?i)\\b(?:pedido|order)\\s*[:#-]?\\s*([A-Z0-9-]+)\\b
+          group: 1

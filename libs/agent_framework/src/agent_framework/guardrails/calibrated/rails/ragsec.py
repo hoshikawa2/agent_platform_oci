@@ -16,6 +16,8 @@ Contexto de migração:
 """
 from __future__ import annotations
 
+from agent_framework.localization import message
+
 from agent_framework.llm.structured_output import parse_json_object
 
 import json
@@ -26,10 +28,7 @@ from ..llm_adapter import AgentLLMClientAdapter
 
 logger = logging.getLogger(__name__)
 
-_FALLBACK_TEXT = (
-    "Não encontrei informações suficientes para responder isso com segurança. "
-    "Pode detalhar melhor sua solicitação?"
-)
+# Canonical response is resolved from the locale catalog at evaluation time.
 
 
 class RagsecRail:
@@ -117,7 +116,7 @@ class RagsecRail:
                 allowed=False,
                 code=self.code,
                 reason=reason,
-                fallback_text=_FALLBACK_TEXT,
+                fallback_text=message("fallback.RAGSEC"),
             )
 
         return RailDecision(

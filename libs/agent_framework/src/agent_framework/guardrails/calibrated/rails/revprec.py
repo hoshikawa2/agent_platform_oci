@@ -15,6 +15,8 @@ Contexto de migração:
 """
 from __future__ import annotations
 
+from agent_framework.localization import message
+
 from agent_framework.llm.structured_output import parse_json_object
 
 import json
@@ -25,10 +27,7 @@ from ..llm_adapter import AgentLLMClientAdapter
 
 logger = logging.getLogger(__name__)
 
-_FALLBACK_TEXT = (
-    "No momento não consigo confirmar essa ação dessa forma. "
-    "Vou continuar verificando as informações disponíveis."
-)
+# Canonical response is resolved from the locale catalog at evaluation time.
 
 
 class RevprecRail:
@@ -116,7 +115,7 @@ class RevprecRail:
                 allowed=False,
                 code=self.code,
                 reason=reason,
-                fallback_text=_FALLBACK_TEXT,
+                fallback_text=message("fallback.REVPREC"),
             )
 
         return RailDecision(

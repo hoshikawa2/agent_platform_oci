@@ -35,6 +35,8 @@ Exemplo de uso:
 """
 from __future__ import annotations
 
+from agent_framework.localization import message, protocol_pattern, vocalize_protocol
+
 import logging
 import re
 
@@ -46,60 +48,21 @@ logger = logging.getLogger(__name__)
 # Padrão regex idêntico ao de llm_rails.py (_PROTOCOL_PATTERN)
 # ---------------------------------------------------------------------------
 
-_DIGIT_WORDS_RE = r"(?:zero|um|dois|tr[êe]s|quatro|cinco|seis|sete|oito|nove)"
-_SPOKEN_TOKEN_RE = rf"(?:{_DIGIT_WORDS_RE}|[a-z])"
-_SPOKEN_PROTOCOL_RE = rf"(?:{_SPOKEN_TOKEN_RE}\s+){{5,}}{_SPOKEN_TOKEN_RE}\b"
+# Protocol vocabulary comes from the selected locale catalog.
+# Protocol vocabulary comes from the selected locale catalog.
+# Protocol vocabulary comes from the selected locale catalog.
 
-_PROTOCOL_PATTERN = re.compile(
-    r"(?i)\bprotocolo\b"
-    r"[\s\S]{0,40}?"
-    r"(?:"
-        r"\d{6,}"
-        r"|"
-        r"PRT-[A-Z0-9]{6,}"
-        r"|"
-        rf"{_SPOKEN_PROTOCOL_RE}"
-    r")"
-)
+# Protocol vocabulary comes from the selected locale catalog.
 
 # Mapeamento de dígito para palavra PT-BR
-_DIGIT_TO_WORD: dict[str, str] = {
-    "0": "zero", "1": "um", "2": "dois", "3": "três",
-    "4": "quatro", "5": "cinco", "6": "seis", "7": "sete",
-    "8": "oito", "9": "nove",
-}
+# Protocol vocabulary comes from the selected locale catalog.
 
 # Mapeamento de letra para nome da letra PT-BR (vogais e consoantes comuns)
-_LETTER_TO_WORD: dict[str, str] = {
-    "a": "a", "b": "bê", "c": "cê", "d": "dê", "e": "e",
-    "f": "efe", "g": "gê", "h": "agá", "i": "i", "j": "jota",
-    "k": "ká", "l": "ele", "m": "eme", "n": "ene", "o": "o",
-    "p": "pê", "q": "quê", "r": "erre", "s": "esse", "t": "tê",
-    "u": "u", "v": "vê", "w": "dáblio", "x": "xis", "y": "ípsilon",
-    "z": "zê",
-}
+# Protocol vocabulary comes from the selected locale catalog.
 
 
 def _vocalize(value: str) -> str:
-    """Converte string de protocolo (dígitos e letras) em palavras PT-BR.
-
-    Replica o comportamento de text_utils.vocalize_digits, mas opera sobre
-    a string completa de um protocolo (ex.: "PRT-ABC123" -> vocaliza cada
-    caractere alfanumérico separado por espaço).
-
-    Importa de text_utils quando disponível; caso contrário usa a lógica
-    local acima.
-    """
-    # Implementação local: o framework não depende de helpers de domínio.
-    tokens: list[str] = []
-    for ch in value.lower():
-        if ch in _DIGIT_TO_WORD:
-            tokens.append(_DIGIT_TO_WORD[ch])
-        elif ch in _LETTER_TO_WORD:
-            tokens.append(_LETTER_TO_WORD[ch])
-        elif ch in ("-", "_", " "):
-            continue  # separadores ignorados
-    return " ".join(tokens)
+    return vocalize_protocol(value)
 
 
 class AnatelRail:
@@ -167,7 +130,7 @@ class AnatelRail:
             )
 
         expected = list(meta.get("expected_protocols") or [])
-        has_protocol = bool(_PROTOCOL_PATTERN.search(text))
+        has_protocol = bool(protocol_pattern().search(text))
 
         if has_protocol:
             return RailDecision(
@@ -234,7 +197,7 @@ class AnatelRail:
             return text, []
 
         suffix = " ".join(
-            f"Seu número de protocolo é {s}." for s in missing_spoken
+            message("protocol.append", protocol=s) for s in missing_spoken
         )
         patched = f"{text.rstrip()} {suffix}".strip()
         return patched, missing_spoken

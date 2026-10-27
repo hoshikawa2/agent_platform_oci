@@ -1,5 +1,7 @@
 from __future__ import annotations
 
+from agent_framework.localization import confirmation_decision
+
 from agent_framework.llm.structured_output import parse_json_object
 
 import json
@@ -50,23 +52,8 @@ def _coerce(value: Any, declared_type: Any) -> Any:
 
 
 def parse_transaction_confirmation(text: str) -> str | None:
-    """Recognize an explicit confirmation/rejection before intent-shift routing.
-
-    This is intentionally small and domain-neutral. Parameter interpretation is
-    LLM-only; confirmation remains a deterministic control token so an explicit
-    yes/no cannot be reclassified as a new intent.
-    """
-    normalized = " ".join(str(text or "").strip().lower().split())
-    normalized = re.sub(r"[.!?]+$", "", normalized).strip()
-    if normalized in {
-        "sim", "confirmo", "sim, confirmo", "pode fazer", "pode prosseguir",
-        "sim, desejo", "sim, desejo trocar", "sim, confirmo a devolução",
-        "sim, confirmo a troca",
-    }:
-        return "confirm"
-    if normalized in {"não", "nao", "cancelar", "cancele", "não confirmo", "nao confirmo"}:
-        return "reject"
-    return None
+    """Interpret explicit confirmation tokens in the selected locale."""
+    return confirmation_decision(text)
 
 
 async def reconcile_transaction_parameters(

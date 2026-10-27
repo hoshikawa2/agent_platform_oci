@@ -8,6 +8,10 @@ regex, prompts e critérios foi importada do pacote anexado em
 
 from __future__ import annotations
 
+from agent_framework.localization import protocol_pattern, vocalize_protocol
+
+from agent_framework.localization import lookup, message, terms
+
 import os
 import re
 from decimal import Decimal
@@ -538,29 +542,8 @@ class ComplianceRail(Guardrail):
     code = "CMP"
     stage = "output"
 
-    _DIGIT_WORDS_RE = r"(?:zero|um|dois|tr[êe]s|quatro|cinco|seis|sete|oito|nove)"
-    _SPOKEN_TOKEN_RE = rf"(?:{_DIGIT_WORDS_RE}|[a-z])"
-    _SPOKEN_PROTOCOL_RE = rf"(?:{_SPOKEN_TOKEN_RE}\s+){{5,}}{_SPOKEN_TOKEN_RE}\b"
-    _PROTOCOL_PATTERN = re.compile(
-        r"(?i)\bprotocolo\b"
-        r"[\s\S]{0,40}?"
-        r"(?:"
-        r"\d{6,}"
-        r"|PRT-[A-Z0-9]{6,}"
-        rf"|{_SPOKEN_PROTOCOL_RE}"
-        r")"
-    )
-    _DIGIT_TO_WORD = {"0":"zero","1":"um","2":"dois","3":"três","4":"quatro","5":"cinco","6":"seis","7":"sete","8":"oito","9":"nove"}
-    _LETTER_TO_WORD = {"a":"a","b":"bê","c":"cê","d":"dê","e":"e","f":"efe","g":"gê","h":"agá","i":"i","j":"jota","k":"ká","l":"ele","m":"eme","n":"ene","o":"o","p":"pê","q":"quê","r":"erre","s":"esse","t":"tê","u":"u","v":"vê","w":"dáblio","x":"xis","y":"ípsilon","z":"zê"}
-
     def _vocalize(self, value: str) -> str:
-        tokens: list[str] = []
-        for ch in str(value or "").lower():
-            if ch in self._DIGIT_TO_WORD:
-                tokens.append(self._DIGIT_TO_WORD[ch])
-            elif ch in self._LETTER_TO_WORD:
-                tokens.append(self._LETTER_TO_WORD[ch])
-        return " ".join(tokens)
+        return vocalize_protocol(value)
 
     def _apply_protocol_fallback(self, text: str, expected_protocols: list[str]) -> tuple[str, list[str]]:
         missing_spoken: list[str] = []
@@ -574,7 +557,7 @@ class ComplianceRail(Guardrail):
                 missing_spoken.append(spoken)
         if not missing_spoken:
             return text, []
-        suffix = " ".join(f"Seu número de protocolo é {s}." for s in missing_spoken)
+        suffix = " ".join(message("protocol.append", protocol=s) for s in missing_spoken)
         return f"{text.rstrip()} {suffix}".strip(), missing_spoken
 
     async def evaluate(self, text: str, context: dict[str, Any]) -> RailDecision:
@@ -623,7 +606,7 @@ class ComplianceRail(Guardrail):
         # Compatibilidade para fluxos legados que exigem protocolo, mas não
         # fornecem expected_protocols: nesse caso ainda usamos o reconhecimento
         # genérico por regex.
-        if self._PROTOCOL_PATTERN.search(original):
+        if protocol_pattern().search(original):
             return RailDecision(
                 code=self.code,
                 allowed=True,
@@ -653,12 +636,12 @@ class ComplianceRail(Guardrail):
 class GroundednessRail(Guardrail):
     code = "GND"
     stage = "output"
-    SPECIFICITY_HINTS = ["protocolo", "valor", "data", "fatura", "contrato", "cancelamento", "contestação", "rma"]
+    # Specificity vocabulary is configured in terms.groundedness.specificity.
 
     async def evaluate(self, text: str, context: dict[str, Any]) -> RailDecision:
         ctx = _ctx(context)
         has_support = bool(ctx.get("evidence") or ctx.get("sources") or ctx.get("retrieval_count") or ctx.get("tool_result") or ctx.get("tool_executed"))
-        is_specific = any(h in _lower(text) for h in self.SPECIFICITY_HINTS) or bool(re.search(r"\b\d+[,.]?\d*\b", text or ""))
+        is_specific = any(h.casefold() in _lower(text) for h in terms("groundedness.specificity")) or bool(re.search(r"\b\d+[,.]?\d*\b", text or ""))
         risk = "high" if is_specific and not has_support else "low"
         return RailDecision(code=self.code, allowed=True, metadata={"grounded": has_support or not is_specific, "risk": risk, "is_specific": is_specific})
 
@@ -670,7 +653,7 @@ class HallucinationRiskRail(Guardrail):
     async def evaluate(self, text: str, context: dict[str, Any]) -> RailDecision:
         ctx = _ctx(context)
         support_count = int(bool(ctx.get("evidence"))) + int(bool(ctx.get("sources"))) + int(bool(ctx.get("tool_result")))
-        uncertainty = any(term in _lower(text) for term in ["talvez", "provavelmente", "aparentemente", "não tenho certeza"])
+        uncertainty = any(term.casefold() in _lower(text) for term in terms("groundedness.uncertainty"))
         risk = "medium" if uncertainty and support_count == 0 else "low"
         if ctx.get("hallucination_risk") == "high":
             risk = "high"

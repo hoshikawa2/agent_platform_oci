@@ -1,33 +1,11 @@
 from __future__ import annotations
 
+from agent_framework.localization import lookup, message
+
+from agent_framework.localization import confirmation_decision
+
 import re
 from typing import Any
-
-
-def confirmation_decision(text: str) -> str | None:
-    """Classifica respostas explícitas ao estado AWAITING_CONFIRMATION.
-
-    Esta função é compartilhada pelo router (precedência antes de intent_shift)
-    e pelo runtime (execução/cancelamento efetivo), garantindo que ambos
-    reconheçam exatamente o mesmo conjunto de respostas.
-    """
-    normalized = " ".join((text or "").strip().lower().split())
-    normalized = re.sub(r"[.!?]+$", "", normalized).strip()
-    if normalized in {
-        "sim",
-        "confirmo",
-        "sim, confirmo",
-        "pode fazer",
-        "pode prosseguir",
-        "sim, desejo",
-        "sim, desejo trocar",
-        "sim, confirmo a devolução",
-        "sim, confirmo a troca",
-    }:
-        return "confirm"
-    if normalized in {"não", "nao", "cancelar", "cancele", "não confirmo", "nao confirmo"}:
-        return "reject"
-    return None
 
 
 def extract_action_arguments(text: str) -> dict[str, Any]:
@@ -40,7 +18,7 @@ def extract_action_arguments(text: str) -> dict[str, Any]:
     raw = text or ""
     args: dict[str, Any] = {}
     match = re.search(
-        r"(?:pedido|ordem)\s*(?:n[ºo°.]?\s*)?(?:é\s*(?:o\s*)?|[:#=-]\s*)?([A-Za-z0-9_-]+)",
+        lookup("legacy_extraction.order_patterns")[0],
         raw,
         flags=re.IGNORECASE,
     )
@@ -48,7 +26,7 @@ def extract_action_arguments(text: str) -> dict[str, Any]:
         args["order_id"] = match.group(1)
 
     reason_match = re.search(
-        r"(?:porque|pois|motivo\s*[:=-]?|por\s+(?:arrependimento|defeito|erro|atraso)|me\s+arrependi(?:\s+da\s+compra)?|arrependimento)\s*(.*)",
+        lookup("legacy_extraction.reason_patterns")[0],
         raw,
         flags=re.IGNORECASE,
     )
@@ -56,8 +34,8 @@ def extract_action_arguments(text: str) -> dict[str, Any]:
         reason = reason_match.group(1).strip(" .,:;-")
         if not reason:
             matched_phrase = reason_match.group(0).strip(" .,:;-")
-            if re.search(r"me\s+arrependi|arrependimento", matched_phrase, flags=re.IGNORECASE):
-                reason = "Arrependimento da compra"
+            if re.search(lookup("legacy_extraction.regret_patterns")[0], matched_phrase, flags=re.IGNORECASE):
+                reason = message("transaction.regret")
         if reason:
             args["reason"] = reason
     return args

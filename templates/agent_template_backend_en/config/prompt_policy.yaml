@@ -1,0 +1,19 @@
+tone:
+  style: "clear, concise, empathetic"
+  forbidden_phrases:
+    - "seek human assistance"
+vocabulary:
+  preferred:
+    fatura: "fatura"
+    contestacao: "contestação"
+intents:
+  billing_agent:
+    - fatura
+    - boleto
+    - cobrança
+    - segunda via
+  product_agent:
+    - plano
+    - produto
+    - oferta
+    - serviço

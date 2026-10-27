@@ -21,7 +21,10 @@ class Settings(BaseSettings):
     A2A_SECURITY_SCHEMES: dict = Field(default_factory=dict)
     A2A_SECURITY: list[dict[str, list[str]]] = Field(default_factory=list)
 
-    APP_NAME: str = 'ai-agent-template'
+    AGENT_LOCALE: str = 'pt-BR'
+    AGENT_LOCALES_DIR: str | None = None
+
+    APP_NAME: str = 'ai-agent-template' 
     APP_ENV: str = 'local'
     LOG_LEVEL: str = 'INFO'
     API_HOST: str = '0.0.0.0'
@@ -282,3 +285,7 @@ def get_settings() -> Settings:
     return Settings()
 
 settings = get_settings()
+
+# Fail early for invalid locale catalogs rather than during a transaction.
+from agent_framework.localization import catalog
+catalog(settings.AGENT_LOCALE)

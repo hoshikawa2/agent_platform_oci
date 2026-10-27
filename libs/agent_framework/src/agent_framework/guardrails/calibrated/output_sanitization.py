@@ -22,6 +22,8 @@ Ambos retornam `RailResult.allowed=True`; o caller substitui o texto por
 """
 from __future__ import annotations
 
+from agent_framework.localization import message
+
 import logging
 import re
 
@@ -87,9 +89,7 @@ def _mask_card(match: "re.Match") -> str:
     return _CARD_MASK if _looks_like_card(digits) else digits
 
 
-_TOXOUT_CANONICAL_MESSAGE = (
-    "Não consegui formular uma resposta adequada, posso ajudar de outra forma?"
-)
+# Canonical toxicity response is localized at call time.
 
 
 _client = GuardrailLLMClient()
@@ -228,7 +228,7 @@ def _sanitize_toxic(
 
     with span("rail.TOXOUT.canonical", mechanism="python"):
         logger.warning("guardrails.toxic_fallback_canonical")
-        return _TOXOUT_CANONICAL_MESSAGE, "canonical"
+        return message("toxicity.canonical"), "canonical"
 
 
 def mascarar_pii_output(text: str, context: dict = None) -> RailResult:

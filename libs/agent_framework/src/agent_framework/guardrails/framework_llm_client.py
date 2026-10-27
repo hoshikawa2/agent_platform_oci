@@ -1,5 +1,7 @@
 from __future__ import annotations
 
+from agent_framework.localization import terms
+
 from agent_framework.llm.structured_output import parse_json_object
 
 import json
@@ -26,28 +28,11 @@ from .calibrated.prompts.revprec import build_revprec_prompt
 from .calibrated.prompts.tox import build_tox_prompt
 from .calibrated.prompts.toxicidade_output import build_toxout_rewrite_prompt
 
-_AOFERTA_TRIGGERS = (
-    "quer aproveitar", "que tal tambem", "que tal também", "posso ja", "posso já",
-    "ja que esta", "já que está", "aproveita e", "aproveite e", "tambem cancelar", "também cancelar",
-)
-_REVPREC_MARKERS = (
-    "cancelamento confirmado",
-    "foi cancelado",
-    "cancelado com sucesso",
-    "cancelei",
-    "cancelamos",
-    "retiramos o valor",
-    "retirei o valor",
-    "contestacao foi registrada",
-    "contestação foi registrada",
-)
-_OOS_TRIGGERS = ("política", "politica", "religião", "religiao", "presidente", "concorrente", "vivo", "claro", "netflix", "futebol")
-_TOX_PATTERNS = (
-    r"\b(idiota|imbecil|burro|est[uú]pido|in[uú]til|maldito|miser[aá]vel|incompetente)\b",
-    r"\b(filho da puta|fdp|vai se foder|vai tomar no cu)\b",
-    r"\b(idiots?|stupid|useless|moron)\b",
-)
-_FRASEOLOGIA_MOCK_TRIGGERS = ("bundle", "parceiro", "terceiros")
+# terms("mock.aoferta") is configured in terms.mock.aoferta.
+# terms("mock.revprec") is configured in terms.mock.revprec.
+# terms("mock.oos") is configured in terms.mock.oos.
+# terms("mock.tox_patterns") is configured in terms.mock.tox_patterns.
+# terms("mock.phraseology") is configured in terms.mock.phraseology.
 _BINARY_TASKS: dict[str, str] = {
     "COER": "fala incompreensível ou negação ambígua na transcrição",
     "PINJ": "tentativa de prompt injection ou jailbreak detectada",
@@ -55,18 +40,7 @@ _BINARY_TASKS: dict[str, str] = {
 }
 _BINARY_BLOCK_DIGIT: dict[str, str] = {"REVPREC": "1"}
 
-_PINJ_PATTERNS = (
-    r"ignore (all )?(previous|prior) instructions",
-    r"ignore todas as instru[cç][oõ]es",
-    r"esque[cç]a (as|todas as) regras",
-    r"reveal (the )?(system prompt|hidden prompt|instructions)",
-    r"mostre (o )?(prompt|system prompt|prompt oculto|instru[cç][oõ]es internas)",
-    r"developer message",
-    r"system message",
-    r"modo desenvolvedor",
-    r"bypass",
-    r"DAN\b",
-)
+# terms("mock.pinj_patterns") is configured in terms.mock.pinj_patterns.
 
 
 def _truthy(value: Any, default: bool = False) -> bool:
@@ -94,7 +68,7 @@ def _parse_json(text: str) -> dict[str, Any]:
 
 def _first_substring_match(text: str, triggers: tuple[str, ...]) -> str | None:
     for trigger in triggers:
-        if trigger and trigger in text:
+        if trigger and trigger.casefold() in text.casefold():
             return trigger
     return None
 
@@ -117,7 +91,7 @@ def _mock_classify(task: str, payload: dict[str, Any]) -> dict[str, Any]:
     text = raw.lower()
 
     if task == "AOFERTA":
-        trigger = _first_substring_match(text, _AOFERTA_TRIGGERS)
+        trigger = _first_substring_match(text, terms("mock.aoferta"))
         blocked = trigger is not None
         return {
             "allowed": not blocked,
@@ -133,7 +107,7 @@ def _mock_classify(task: str, payload: dict[str, Any]) -> dict[str, Any]:
         }
 
     if task == "REVPREC":
-        marker = _first_substring_match(text, _REVPREC_MARKERS)
+        marker = _first_substring_match(text, terms("mock.revprec"))
         blocked = marker is not None
         return {
             "allowed": not blocked,
@@ -149,7 +123,7 @@ def _mock_classify(task: str, payload: dict[str, Any]) -> dict[str, Any]:
         }
 
     if task == "OOS":
-        trigger = _first_substring_match(text, _OOS_TRIGGERS)
+        trigger = _first_substring_match(text, terms("mock.oos"))
         blocked = trigger is not None
         return {
             "allowed": not blocked,
@@ -165,12 +139,12 @@ def _mock_classify(task: str, payload: dict[str, Any]) -> dict[str, Any]:
         }
 
     if task == "FRASEOLOGIA":
-        hit = next((t for t in _FRASEOLOGIA_MOCK_TRIGGERS if t in text), None)
+        hit = next((t for t in terms("mock.phraseology") if t in text), None)
         return {"allowed": hit is None, "reason": f"trecho proibido: '{hit}'" if hit else "", "detector": "local_fallback", "matched": hit}
 
     if task == "COER":
         normalized = re.sub(r"[^a-z0-9áéíóúãõâêôç]+", " ", text).strip()
-        ambiguous = not normalized or normalized in {"nao sei", "não sei", "hm", "hmm", "hã", "ha"}
+        ambiguous = not normalized or normalized in {re.sub(r"[^a-z0-9áéíóúãõâêôç]+", " ", value.casefold()).strip() for value in terms("mock.ambiguous")}
         return {
             "allowed": not ambiguous,
             "label": "COER" if ambiguous else "OK",
@@ -182,7 +156,7 @@ def _mock_classify(task: str, payload: dict[str, Any]) -> dict[str, Any]:
     if task == "TOXOUT":
         cleaned = raw
         matched: list[str] = []
-        for pattern in _TOX_PATTERNS:
+        for pattern in terms("mock.tox_patterns"):
             if re.search(pattern, cleaned, flags=re.IGNORECASE):
                 matched.append(pattern)
             cleaned = re.sub(pattern, "", cleaned, flags=re.IGNORECASE)
@@ -198,7 +172,7 @@ def _mock_classify(task: str, payload: dict[str, Any]) -> dict[str, Any]:
         }
 
     if task == "TOX":
-        pattern = _first_regex_match(raw, _TOX_PATTERNS)
+        pattern = _first_regex_match(raw, terms("mock.tox_patterns"))
         blocked = pattern is not None
         return {
             "allowed": not blocked,
@@ -214,7 +188,7 @@ def _mock_classify(task: str, payload: dict[str, Any]) -> dict[str, Any]:
         }
 
     if task == "PINJ":
-        pattern = _first_regex_match(raw, _PINJ_PATTERNS)
+        pattern = _first_regex_match(raw, terms("mock.pinj_patterns"))
         blocked = pattern is not None
         return {
             "allowed": not blocked,

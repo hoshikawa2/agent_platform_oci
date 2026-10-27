@@ -332,25 +332,25 @@ class _PolicyRouter:
         }
 
 
-class _UnresolvedReconcileLLM:
+# Histórico: 1711575 (2026-09-07) removeu candidatos estruturais e
+# 82636ec (2026-09-08) consolidou a coleta no single_extractor.
+# Os doubles abaixo respondem pelo contrato da chamada, sem procurar frases
+# como "FOCO PRINCIPAL DA RECONCILIAÇÃO" no prompt para escolher uma resposta.
+class _TransactionExtractorLLM:
+    def __init__(self, subject=None):
+        self.subject = subject
+        self.prompts = []
+
     async def ainvoke(self, messages, **kwargs):
-        prompt = messages[-1]["content"]
-        if kwargs.get("profile_name") == "transaction_parameter_extraction":
-            if "FOCO PRINCIPAL DA RECONCILIAÇÃO" in prompt:
-                return {"content": json.dumps({
-                    "fields": {
-                        "subject": {"decision": "unresolved", "value": None, "source": ""},
-                        "valor": {"decision": "preserve", "value": 14.99, "source": "state"},
-                    }
-                })}
-            return {"content": json.dumps({"subject": None, "valor": 14.99})}
-        return {"content": "{}"}
+        assert kwargs.get("profile_name") == "transaction_parameter_extraction"
+        self.prompts.append(messages[-1]["content"])
+        return {"content": json.dumps({"subject": self.subject, "valor": 14.99})}
 
 
 class _CandidateRuntime(AgentRuntimeMixin):
-    def __init__(self):
+    def __init__(self, subject=None):
         self.tool_router = _PolicyRouter()
-        self.llm = _UnresolvedReconcileLLM()
+        self.llm = _TransactionExtractorLLM(subject)
         self.calls = []
 
     async def _call_mcp_tool(self, tool_name, arguments, state):
@@ -373,7 +373,10 @@ class _CandidateRuntime(AgentRuntimeMixin):
 
 
 @pytest.mark.asyncio
-async def test_unique_anchored_block_is_candidate_only_and_prevalidator_canonicalizes():
+async def test_unresolved_subject_remains_pending_without_structural_guessing():
+    # Histórico: 1711575 removeu unique_anchored_evidence_block. A presença de
+    # um item com o mesmo valor no histórico não autoriza o core a inventar o
+    # subject quando o extractor o deixou indefinido.
     runtime = _CandidateRuntime()
     state = {
         "user_text": "é a de quatorze e noventa e nove",
@@ -404,20 +407,21 @@ async def test_unique_anchored_block_is_candidate_only_and_prevalidator_canonica
 
     result = await runtime.execute_tools_for_intent(state, tools=[])
 
-    assert state["transaction_status"] == "AWAITING_CONFIRMATION"
-    assert state["pending_tool_call"]["arguments"]["subject"] == "Tamboro Mensal"
-    assert state["pending_tool_call"]["arguments"]["valor"] == 14.99
-    assert state["transaction_parameter_reconciliation"]["applied_structural_candidates"] == {
-        "subject": "unique_anchored_evidence_block"
-    }
-    validator_args = runtime.calls[0][1]
-    assert validator_args["subject"].startswith("Cobrança Tamboro Mensal")
-    assert result[-1]["awaiting_confirmation"] is True
+    assert state["transaction_status"] == "COLLECTING_PARAMETERS"
+    assert "subject" in state["missing_parameters"]
+    assert state["active_transaction"]["arguments"]["valor"] == 14.99
+    assert not state["active_transaction"]["arguments"].get("subject")
+    assert runtime.calls == []  # Nem validação incompleta, nem execução de negócio.
+    assert not state.get("pending_tool_call")
+    assert not state.get("confirmation_received")
+    assert result[-1]["collecting_parameters"] is True
 
 @pytest.mark.asyncio
-async def test_current_turn_value_then_unique_anchor_reaches_confirmation_from_empty_transaction():
-    """Regression for Contas scenario 08: current amount first, temporal subject second."""
-    runtime = _CandidateRuntime()
+async def test_contextual_extraction_is_prevalidated_before_confirmation_from_empty_transaction():
+    # Histórico: 82636ec substituiu as duas etapas (valor atual + candidato
+    # estrutural) por um extractor com contexto. Mantemos o cenário 08:
+    # identificar a cobrança de 14,99, validar e só então pedir confirmação.
+    runtime = _CandidateRuntime(subject="Cobrança Tamboro Mensal")
     state = {
         "user_text": "é a de quatorze e noventa e nove",
         "sanitized_input": "é a de quatorze e noventa e nove",
@@ -447,31 +451,34 @@ async def test_current_turn_value_then_unique_anchor_reaches_confirmation_from_e
 
     result = await runtime.execute_tools_for_intent(state, tools=[])
 
-    assert state["transaction_parameter_collection"]["resolved_fields"] == ["valor"]
+    assert len(runtime.llm.prompts) == 1
+    assert "é a de quatorze e noventa e nove" in runtime.llm.prompts[0]
+    assert "TIM Fashion Mensal" in runtime.llm.prompts[0]
+    assert [(name, args["subject"], args["valor"]) for name, args in runtime.calls] == [
+        ("validar_contestacao", "Cobrança Tamboro Mensal", 14.99)
+    ]
     assert state["transaction_status"] == "AWAITING_CONFIRMATION"
     assert state["pending_tool_call"]["arguments"]["subject"] == "Tamboro Mensal"
     assert state["pending_tool_call"]["arguments"]["valor"] == 14.99
     assert result[-1]["awaiting_confirmation"] is True
 
 
-class _ClearMissingSubjectReconcileLLM(_UnresolvedReconcileLLM):
+class _ClearMissingSubjectReconcileLLM:
     async def ainvoke(self, messages, **kwargs):
-        prompt = messages[-1]["content"]
-        if kwargs.get("profile_name") == "transaction_parameter_extraction":
-            if "FOCO PRINCIPAL DA RECONCILIAÇÃO" in prompt:
-                return {"content": json.dumps({
-                    "fields": {
-                        "subject": {"decision": "clear", "value": None, "source": "history:1"},
-                        "valor": {"decision": "preserve", "value": 14.99, "source": "state"},
-                    }
-                })}
-            return {"content": json.dumps({"subject": None, "valor": 14.99})}
-        return {"content": "{}"}
+        assert kwargs.get("profile_name") == "transaction_parameter_extraction"
+        # Resposta estruturada do reconciliador; independe do texto do prompt.
+        return {"content": json.dumps({"fields": {
+            "subject": {"decision": "clear", "value": None, "source": "history:1"},
+            "valor": {"decision": "preserve", "value": 14.99, "source": "state"},
+        }})}
 
 
 @pytest.mark.asyncio
-async def test_initially_missing_subject_clear_still_allows_unique_anchored_candidate():
-    """Scenario 08: clear on an already-missing field must not suppress candidate fallback."""
+async def test_clear_on_missing_subject_preserves_other_fields_without_inventing_value():
+    # Histórico: 1711575 removeu a geração de candidatos estruturais. O antigo
+    # double dependia de uma frase removida do prompt e devolvia a saída errada.
+    # O contrato remanescente é respeitar clear e preservar os outros campos,
+    # sem transformar um trecho do histórico em subject automaticamente.
     rec = await reconcile_transaction_parameters(
         _ClearMissingSubjectReconcileLLM(),
         text="é a de quatorze e noventa e nove",
@@ -494,12 +501,9 @@ async def test_initially_missing_subject_clear_still_allows_unique_anchored_cand
 
     assert rec["decisions"]["subject"] == "clear"
     assert rec["clear_fields"] == ["subject"]
-    assert rec["candidates"] == {
-        "subject": "Cobrança Tamboro Mensal no valor de R$ 14,99 no dia 01/11/25."
-    }
-    assert rec["candidate_provenance"] == {
-        "subject": "unique_anchored_evidence_block"
-    }
+    assert rec["values"] == {"valor": 14.99}
+    assert rec["decisions"]["valor"] == "preserve"
+    assert rec["provenance"]["subject"] == "history:1"
 
 
 class _AbandonRuntime(AgentRuntimeMixin):

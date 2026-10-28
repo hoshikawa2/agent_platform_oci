@@ -206,6 +206,15 @@ class _SpanHandle:
         self.output: Any = None
         self.has_output = False
         self.metadata: dict[str, Any] = {}
+        self.level: str | None = None
+        self.status_message: str | None = None
+
+    def set_status(self, level: str, message: str | None = None) -> None:
+        """Mark an operational failure without raising an exception."""
+        if level not in {"DEFAULT", "WARNING", "ERROR", "DEBUG"}:
+            raise ValueError(f"Invalid Langfuse level: {level}")
+        self.level = level
+        self.status_message = message
 
     def set_observation(self, observation: Any | None) -> None:
         self.observation = observation
@@ -442,22 +451,26 @@ class Telemetry:
             await self.event_bus.publish(f"{name}.started", attrs, kind="span")
             yield handle
             duration_ms = int((time.time() - start) * 1000)
-            status = {"status": "ok", "duration_ms": duration_ms}
+            status = {"status": "error" if handle.level == "ERROR" else "degraded" if handle.level == "WARNING" else "ok", "duration_ms": duration_ms}
             out = handle.output if handle.has_output else status
             metadata = {**observation_metadata, **status, **handle.metadata}
             if span_events is not None:
                 metadata["aggregated_event_count"] = len(span_events)
                 metadata["aggregated_events"] = span_events
-            self._update_observation(observation, input=attrs.get("input"), output=out, metadata=metadata)
+            self._update_observation(observation, input=attrs.get("input"), output=out, metadata=metadata, level=handle.level, status_message=handle.status_message)
             if is_root_span:
                 self._set_trace_io(observation, input=attrs.get("input"), output=out)
                 legacy_io_update = {
                     "input": attrs.get("input"),
                     "output": out,
                     "metadata": metadata,
+                    "level": handle.level,
+                    "status_message": handle.status_message,
                 }
             if otel_span is not None:
                 otel_span.set_attribute("duration_ms", duration_ms)
+                if handle.level in ("WARNING", "ERROR"):
+                    otel_span.set_attribute("operational.level", handle.level)
             completed_payload = {**attrs, **status}
             if handle.has_output:
                 completed_payload["output"] = out
@@ -510,7 +523,11 @@ class Telemetry:
             try: otel_cm.__exit__(None, None, None)
             except Exception: logger.debug("Falha ao fechar span OTEL", exc_info=True)
 
-    async def event(self, name: str, payload: dict[str, Any] | None = None, *, kind: str = "event"):
+    async def event(self, name: str, payload: dict[str, Any] | None = None, *, kind: str = "event", level: str | None = None, status_message: str | None = None):
+        from .severity_policy import classify_event
+        if level is not None and level not in {"DEBUG", "DEFAULT", "WARNING", "ERROR"}:
+            raise ValueError(f"Invalid Langfuse level: {level}")
+        severity = classify_event(name, payload or {}, explicit_level=level, explicit_message=status_message)
         name, payload, mapping_metadata = self.code_mapper.normalize_payload(name, payload, None)
         if mapping_metadata:
             payload = {**payload, **mapping_metadata}
@@ -524,14 +541,14 @@ class Telemetry:
                     "kind": kind,
                     "payload": payload,
                 })
-            if not _is_compact_visible_event(name) or not self.is_enabled():
+            if (not _is_compact_visible_event(name) and severity.level not in ("WARNING", "ERROR")) or not self.is_enabled():
                 return
             try:
                 metadata = {**payload, "event_kind": kind}
-                cm = self._start_observation(name=name, as_type="span", input=payload, metadata=metadata)
+                cm = self._start_observation(name=name, as_type="span", input=payload, metadata=metadata, level=severity.level, status_message=severity.message)
                 if cm is not None:
                     with cm as obs:
-                        self._update_observation(obs, input=payload, output={"status": "ok"}, metadata=metadata)
+                        self._update_observation(obs, input=payload, output={"status": "error" if severity.level == "ERROR" else "warning" if severity.level == "WARNING" else "ok"}, metadata=metadata, level=severity.level, status_message=severity.message)
             except Exception:
                 logger.exception("Falha ao enviar event compacto via observation")
             return
@@ -545,7 +562,7 @@ class Telemetry:
             metadata = {**payload, "event_kind": kind}
             if self.is_compact_mode():
                 metadata["_ignore_current_parent"] = True
-            cm = self._start_observation(name=name, as_type=_langfuse_type(kind), metadata=metadata)
+            cm = self._start_observation(name=name, as_type=_langfuse_type(kind), metadata=metadata, level=severity.level, status_message=severity.message)
             if cm is not None:
                 with cm: pass
         except Exception:

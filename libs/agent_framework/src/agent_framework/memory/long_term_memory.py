@@ -33,7 +33,9 @@ class LongTermMemoryManager:
             return []
         try:
             return await self.store.search(tenant_id=tenant, agent_id=agent, subject_key=subject, limit=int(getattr(self.settings, 'LONG_TERM_MEMORY_MAX_CONTEXT_ITEMS', 20)))
-        except Exception:
+        except Exception as exc:
+            if self.telemetry:
+                await self.telemetry.event('memory.long_term.load.failed', {'error': str(exc), 'fallback': True}, kind='memory')
             logger.exception('Falha não crítica ao carregar LTM')
             return []
 
@@ -49,6 +51,8 @@ class LongTermMemoryManager:
             saved = await self.store.upsert_many(tenant_id=tenant, agent_id=agent, subject_key=subject, items=candidates, source_session_id=str(state.get('conversation_key') or state.get('session_id') or ''), source_message_id=str((state.get('context') or {}).get('message_id') or ''))
             return {'saved': len(saved), 'items': [item.to_dict() for item in saved]}
         except Exception as exc:
+            if self.telemetry:
+                await self.telemetry.event('memory.long_term.persist.failed', {'error': str(exc)}, kind='memory')
             logger.exception('Falha não crítica ao persistir LTM')
             return {'saved': 0, 'error': str(exc)}
 

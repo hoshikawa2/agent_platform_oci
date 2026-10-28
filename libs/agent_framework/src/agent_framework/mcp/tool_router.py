@@ -236,8 +236,10 @@ class MCPToolRouter:
                 mcp_server=("mcp_gateway" if self.gateway_enabled else server.name),
                 input=mapped_arguments,
                 tags=["mcp", "tool", "mcp_gateway" if self.gateway_enabled else "mcp_server"],
-            ):
+            ) as span:
                 result = await _execute()
+                if not result.ok:
+                    span.set_status("ERROR", result.error or "MCP tool failed")
                 await self.telemetry.event(
                     "mcp.tool_call.completed",
                     {

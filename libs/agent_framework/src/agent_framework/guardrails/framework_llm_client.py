@@ -1,5 +1,7 @@
 from __future__ import annotations
 
+from agent_framework.decisions import invoke as decision_invoke, selected, predicate
+
 from agent_framework.localization import terms
 
 from agent_framework.llm.structured_output import parse_json_object
@@ -369,6 +371,7 @@ async def classify_with_framework_llm(
     `profile_name`, `component_name` e `generation_name`, em vez de criar um
     cliente LLM paralelo fora da arquitetura do framework.
     """
+    decision_point = component_name or "guardrail." + task.lower()
     selected_profile = _selected_profile_for_task(task, profile_name)
     owned_llm = llm is None
     llm = _ensure_framework_llm(llm)
@@ -379,7 +382,7 @@ async def classify_with_framework_llm(
     # provider and surfaces the bad model/provider error instead of returning a
     # local fallback result.
     force_real_from_profile = _profile_forces_real_llm(llm, selected_profile) if llm is not None else False
-    if (llm is None) or (_truthy(os.getenv("USE_MOCK_LLM"), True) and not force_real_from_profile):
+    if (llm is None) or (_truthy(os.getenv("USE_MOCK_LLM"), True) and not force_real_from_profile and not selected(decision_point, "guardrail_" + task.lower())):
         out = _mock_classify(task, payload)
         out.setdefault("profile_name", selected_profile)
         out.setdefault("profile_forced_real_llm", False)
@@ -396,11 +399,16 @@ async def classify_with_framework_llm(
         else "Responda apenas JSON válido, sem markdown."
     )
     try:
-        raw = await llm.ainvoke(
+        raw = await decision_invoke(llm,
             [
                 {"role": "system", "content": system_instruction},
                 {"role": "user", "content": prompt},
             ],
+            decision_point=decision_point,
+            decision_group="guardrail_" + task.lower(),
+            decision_generative=task in {"TOXOUT", "FALLBACK"},
+            decision_questions=[predicate("allowed", "Apply the supplied guardrail policy and determine whether the text is allowed. " + ("The policy digit 1 means BLOCK, 0 means ALLOW." if task == "REVPREC" else ""))],
+            decision_render=lambda d: (str(int(d["allowed"]) if _BINARY_BLOCK_DIGIT.get(task, "0") == "0" else int(not d["allowed"])) if task in _BINARY_TASKS else json.dumps({**d, "label": "OK" if d["allowed"] else task})),
             profile_name=selected_profile,
             component_name=selected_component,
             generation_name=selected_generation,

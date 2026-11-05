@@ -1,5 +1,7 @@
 from __future__ import annotations
 
+from agent_framework.decisions import invoke as decision_invoke, selected, choice
+
 from agent_framework.localization import confirmation_decision
 
 from agent_framework.llm.structured_output import parse_json_object
@@ -167,6 +169,31 @@ async def reconcile_transaction_parameters(
                 decision = "resolved"
                 source = "current"
             fields[name] = {"decision": decision, "value": flat_value, "source": source}
+
+    try:
+        if selected("transaction_parameter_reconciliation"):
+            # Candidate values/provenance are never invented by the decision adapter.
+            async def original_candidates(messages, **kwargs):
+                return json.dumps({"fields": fields}, ensure_ascii=False)
+
+            class CandidateProvider:
+                usage_repository = getattr(llm, "usage_repository", None)
+                telemetry = getattr(llm, "telemetry", None)
+                ainvoke = staticmethod(original_candidates)
+
+            reviewed = await decision_invoke(
+                CandidateProvider(),
+                [{"role": "user", "content": prompt + "\nExtracted candidates: " + json.dumps(fields, ensure_ascii=False)}],
+                decision_point="transaction_parameter_reconciliation",
+                decision_questions=[choice("field_" + str(n), ["resolved", "preserve", "clear", "unresolved"],
+                    "Decide reconciliation for parameter " + name + ". resolved requires a non-empty extracted candidate; preserve requires an existing known value.") for n, name in enumerate(names)],
+                decision_render=lambda d: json.dumps({"fields": {name: {**(fields.get(name) or {}), "decision": d["field_" + str(n)]} for n, name in enumerate(names)}}),
+            )
+            fields = json.loads(reviewed)["fields"]
+
+    except Exception as exc:
+        logger.warning("transaction.parameter.reconciliation_decision_failed type=%s", type(exc).__name__)
+        return {"values": {}, "decisions": {}, "provenance": {}, "clear_fields": []}
 
     values: dict[str, Any] = {}
     decisions: dict[str, str] = {}

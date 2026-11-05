@@ -1,5 +1,7 @@
 from __future__ import annotations
 
+from agent_framework.decisions import invoke as decision_invoke, choice
+
 from agent_framework.llm.structured_output import parse_json_object
 
 import json
@@ -293,11 +295,13 @@ class SemanticRouteContinuity:
             "recent_history": history,
             "current_message": text,
         }
-        answer = await self.llm.ainvoke(
+        answer = await decision_invoke(self.llm, 
             [
                 {"role": "system", "content": system},
                 {"role": "user", "content": json.dumps(payload, ensure_ascii=False)},
             ],
+            decision_point='route_continuity',
+            decision_questions=[choice("decision", ["CONTINUE", "ROUTE", "HUMAN_HANDOFF", "END_SESSION"])],
             profile_name=self.profile_name,
             component_name="route_continuity",
             generation_name="llm.route_continuity",

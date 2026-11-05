@@ -1,5 +1,7 @@
 from __future__ import annotations
 
+from agent_framework.decisions import invoke as decision_invoke, predicate, choice, score
+
 from agent_framework.llm.structured_output import parse_json_object
 
 import json
@@ -45,15 +47,23 @@ class CalibratedJudgeLLMClient:
         component = component_name or f'judge.{task.lower()}'
         generation = generation_name or f'llm.{component}'
 
-        raw = await self.llm.ainvoke(
-            [
-                {'role': 'system', 'content': 'Responda apenas JSON válido, sem markdown.'},
-                {'role': 'user', 'content': prompt},
-            ],
-            profile_name=profile,
-            component_name=component,
-            generation_name=generation,
-        )
+        messages = [
+            {'role': 'system', 'content': 'Responda apenas JSON válido, sem markdown.'},
+            {'role': 'user', 'content': prompt},
+        ]
+        kwargs = dict(profile_name=profile, component_name=component, generation_name=generation)
+        if task == 'FALLBACK':
+            raw = await self.llm.ainvoke(messages, **kwargs)
+        else:
+            questions = [predicate('allowed', 'Under the supplied rubric, should the answer pass?')]
+            if task in {'CSI', 'RQLT'}:
+                questions.append(score('score'))
+            if task == 'CSI':
+                questions.append(choice('sentimento', ['Negativo', 'Neutro', 'Positivo']))
+            raw = await decision_invoke(
+                self.llm, messages, decision_point=component, decision_group='judge_' + task.lower(),
+                decision_questions=questions, **kwargs,
+            )
         return _parse_json(raw)
 
     def _build_prompt(self, task: str, payload: dict[str, Any]) -> str:

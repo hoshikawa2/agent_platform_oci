@@ -1,5 +1,7 @@
 from __future__ import annotations
 
+from agent_framework.decisions import invoke as decision_invoke, predicate
+
 from dataclasses import dataclass
 from typing import Any
 
@@ -55,8 +57,11 @@ async def classify_processing_interruption(
         f"Complemento/interrupção atual: {supplement_client}\n"
     )
     try:
-        response = await llm.ainvoke(
+        response = await decision_invoke(llm,
             [{"role": "system", "content": prompt}],
+            decision_point="processing_interruption",
+            decision_questions=[predicate("regenerate", "Does the interruption require regenerating the response?")],
+            decision_render=lambda d: "1" if d["regenerate"] else "0",
             temperature=0,
             fallback_max_tokens=8,
             profile_name=profile_name,

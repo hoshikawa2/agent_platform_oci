@@ -1,5 +1,8 @@
 from __future__ import annotations
 
+from agent_framework.decisions import invoke as decision_invoke, choice
+from agent_framework.decisions.client import multi_intent as decide_multi_intent
+
 import json
 import logging
 import re
@@ -228,11 +231,14 @@ class EnterpriseRouter:
             f"opções permitidas, sem explicação adicional: {json.dumps(protocol_options, ensure_ascii=False)}."
         )
         try:
-            answer = await self.llm.ainvoke(
+            answer = await decision_invoke(self.llm, 
                 [
                     {"role": "system", "content": rendered + protocol},
                     {"role": "user", "content": str(text or "")},
                 ],
+                decision_point=("transaction_confirmation" if component_name == "transaction.confirmation" else "workflow_expected_input"),
+                decision_questions=[choice("value", protocol_options + ["__unmatched__"], "Choose an allowed option only when the ENTIRE message fits the supplied policy; otherwise __unmatched__.")],
+                decision_render=lambda d: d["value"],
                 profile_name=profile_name,
                 component_name=component_name,
                 generation_name=generation_name,
@@ -314,11 +320,14 @@ class EnterpriseRouter:
             "à pergunta pendente, admitindo somente cortesia sem nova demanda."
         )
         try:
-            answer = await self.llm.ainvoke(
+            answer = await decision_invoke(self.llm, 
                 [
                     {"role": "system", "content": prompt},
                     {"role": "user", "content": str(text or "")},
                 ],
+                decision_point='workflow_reentry',
+                decision_questions=[choice("decision", ["REENTER", "RESUME"])],
+                decision_render=lambda d: d["decision"],
                 profile_name="router",
                 component_name="workflow.expected_input.precedence",
                 generation_name="workflow.expected_input.contextual_reentry_precedence",
@@ -1145,13 +1154,15 @@ class EnterpriseRouter:
             "válido: {\"relevance\":\"RELEVANT|NOT_RELEVANT\",\"confidence\":0.0,\"reason\":\"...\"}."
         )
         try:
-            answer = await self.llm.ainvoke(
+            answer = await decision_invoke(self.llm, 
                 [
                     {"role": "system", "content": system},
                     {"role": "user", "content": json.dumps(payload, ensure_ascii=False)},
                 ],
                 temperature=0.0,
                 fallback_max_tokens=256,
+                decision_point='transaction_parameter_relevance',
+                decision_questions=[choice("relevance", ["RELEVANT", "NOT_RELEVANT"])],
                 profile_name="router",
                 component_name="router.transaction_parameter_relevance",
                 generation_name="llm.transaction_parameter_relevance",
@@ -1428,13 +1439,16 @@ class EnterpriseRouter:
             "session_context": (state.get("context") or {}).get("session", {}),
         }
         try:
-            answer = await self.llm.ainvoke(
+            answer = await decision_invoke(self.llm, 
                 [
                     {"role": "system", "content": system},
                     {"role": "user", "content": json.dumps(user, ensure_ascii=False)},
                 ],
                 temperature=0.0,
                 fallback_max_tokens=512,
+                decision_point='transaction_intent_shift',
+                decision_questions=[choice("decision", ["CONTINUE", "ABANDON"] if abandon_only else ["CONTINUE", "REPLACE", "SHIFT", "ABANDON"]), choice("intent", [i.name for i in allowed] + ["__none__"], "Select the explicitly requested target intent, or __none__ for no new target.")],
+                decision_render=lambda d: json.dumps({**d, "intent": None if d["intent"] == "__none__" else d["intent"], "agent": self._agent_for_intent(d["intent"])}),
                 profile_name="router",
                 component_name="router",
                 generation_name="llm.transaction_intent_shift",
@@ -1774,11 +1788,13 @@ class EnterpriseRouter:
                 "tool_name": active_tx.get("tool_name"),
             } if active_tx else None),
         }
-        answer = await self.llm.ainvoke(
+        answer = await decide_multi_intent(self.llm, 
             [
                 {"role": "system", "content": system},
                 {"role": "user", "content": json.dumps(payload, ensure_ascii=False)},
             ],
+            intents=allowed,
+            text=text,
             temperature=0.0,
             fallback_max_tokens=768,
             profile_name="router",
@@ -1830,13 +1846,15 @@ class EnterpriseRouter:
             "session_context": ({} if state.get("operational_context_reset") else (state.get("context") or {}).get("session", {})),
             "transaction_context": transaction_context,
         }
-        answer = await self.llm.ainvoke(
+        answer = await decision_invoke(self.llm, 
             [
                 {"role": "system", "content": system},
                 {"role": "user", "content": json.dumps(user, ensure_ascii=False)},
             ],
             temperature=0.0,
             fallback_max_tokens=512,
+            decision_point='router',
+            decision_questions=[choice("intent", [i.name for i in allowed] + ["fallback"])],
             profile_name="router",
             component_name="router",
             generation_name="llm.router",

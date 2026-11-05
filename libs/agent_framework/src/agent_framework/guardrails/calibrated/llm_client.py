@@ -1,5 +1,7 @@
 from __future__ import annotations
 
+from agent_framework.decisions import selected
+
 import json
 import os
 from typing import Any
@@ -152,7 +154,7 @@ class GuardrailLLMClient:
         injete o `LangfuseCallbackHandler` para que o `ChatLLM` da reescrita
         apareca como span no Langfuse.
         """
-        if self.use_mock:
+        if self.use_mock and not selected("guardrail_" + task.lower()):
             return self._mock_classify(task, payload)
 
         # O caminho real usa exclusivamente o provider oficial do framework.

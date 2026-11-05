@@ -1,5 +1,7 @@
 from __future__ import annotations
 
+from agent_framework.decisions import invoke as decision_invoke, choice
+
 from agent_framework.localization import terms
 
 from agent_framework.llm.structured_output import parse_json_object
@@ -162,10 +164,12 @@ class GlobalSupervisorRouter:
             return fallback or self._route_by_rules(text, mode)
         prompt = self._build_supervisor_prompt(text, request)
         try:
-            raw = await self.llm.ainvoke([
+            raw = await decision_invoke(self.llm, [
                 {"role": "system", "content": "Você é um supervisor global de backends. Responda somente JSON válido."},
                 {"role": "user", "content": prompt},
-            ], temperature=0, profile_name="supervisor", component_name="supervisor", generation_name="llm.supervisor")
+            ], temperature=0, decision_point='global_supervisor',
+                decision_questions=[choice("backend_id", list(self.registry.backends))],
+                profile_name="supervisor", component_name="supervisor", generation_name="llm.supervisor")
             data = self._parse_json(raw)
             backend_id = str(data.get("backend") or data.get("backend_id") or "").strip()
             if backend_id not in self.registry.backends:

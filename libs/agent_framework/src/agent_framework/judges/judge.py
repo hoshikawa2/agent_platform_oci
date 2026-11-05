@@ -1,5 +1,7 @@
 from __future__ import annotations
 
+from agent_framework.decisions import invoke as decision_invoke, score as decision_score, predicate
+
 from agent_framework.llm.structured_output import parse_json_object
 
 import json
@@ -349,11 +351,14 @@ class LLMJudge(CalibratedJudge):
             f'Contexto/evidência:\n{json.dumps(_safe_context(context), ensure_ascii=False)[: self.max_context_chars]}'
         )
         try:
-            raw = await self.llm.ainvoke(
+            raw = await decision_invoke(self.llm,
                 [
                     {'role': 'system', 'content': 'Responda apenas JSON válido, sem markdown.'},
                     {'role': 'user', 'content': prompt},
                 ],
+                decision_point="judge_" + self.name,
+                decision_questions=[decision_score("score"), predicate("passed")],
+                decision_render=lambda d: json.dumps({**d, "score": d["score"] / 10}),
                 profile_name=self.profile_name,
                 component_name=self.profile_name,
                 generation_name=f"llm.{self.profile_name}",

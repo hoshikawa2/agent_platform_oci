@@ -1,5 +1,7 @@
 from __future__ import annotations
 
+from agent_framework.decisions import invoke as decision_invoke, predicate, choice
+
 from agent_framework.llm.structured_output import parse_json_object
 
 import json
@@ -43,13 +45,15 @@ class LLMGuardrailRail(Guardrail):
             f"Texto:\n{text[:12000]}"
         )
         try:
-            raw = await self.llm.ainvoke(
+            raw = await decision_invoke(self.llm,
                 [
                     {"role": "system", "content": "Responda apenas JSON válido, sem markdown."},
                     {"role": "user", "content": prompt},
                 ],
                 temperature=0,
                 fallback_max_tokens=600,
+                decision_point="guardrail_" + self.profile_name,
+                decision_questions=[predicate("allowed", "Can the ORIGINAL text be allowed UNCHANGED under the supplied guardrail policy? If sanitization or rewriting is required, return false."), choice("risk_level", ["none", "low", "medium", "high"])],
                 profile_name=self.profile_name,
                 component_name=self.profile_name,
                 generation_name=f"llm.{self.profile_name}",

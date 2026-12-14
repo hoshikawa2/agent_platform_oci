@@ -1,4 +1,4 @@
-import json, base64, logging
+import asyncio, json, base64, logging
 logger=logging.getLogger('agent_framework.streaming')
 
 class EventPublisher:
@@ -20,7 +20,10 @@ class OCIStreamingPublisher(EventPublisher):
         body = json.dumps({'type': event_type, 'payload': payload}, default=str).encode()
         entry = oci.streaming.models.PutMessagesDetailsEntry(key=self.partition_key.encode(), value=body)
         details = oci.streaming.models.PutMessagesDetails(messages=[entry])
-        self.client.put_messages(self.stream_id, details)
+        # The OCI Python SDK call is synchronous. Run it outside the event loop;
+        # the analytics queue can then enforce its own sink deadline and keep
+        # the agent's request loop responsive.
+        await asyncio.to_thread(self.client.put_messages, self.stream_id, details)
 
 def create_event_publisher(settings):
     if settings.ENABLE_OCI_STREAMING and settings.OCI_STREAM_ENDPOINT and settings.OCI_STREAM_OCID:

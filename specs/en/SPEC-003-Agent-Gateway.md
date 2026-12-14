@@ -58,6 +58,14 @@ Example:
 
 ## Backend Routing
 
+### Agent identity mapping
+
+`backend_id` identifies a service registered in the gateway; `agent_id` identifies a profile loaded by that backend's runtime. The values can differ, and one backend may host multiple profiles. `default_agent_id` registers the default profile; optional `agent_ids` lists additional profiles.
+
+The gateway resolves an external `agent_id` internally. `GET /agents` lists logical agent IDs, `GET /agents/{agent_id}/readiness` checks a profile without requiring `backend_id`, and `POST /gateway/message` can target an agent by `agent_id` alone. If the same `agent_id` is registered on multiple backends, the gateway rejects the ambiguous mapping. `backend_id` remains an optional explicit override.
+
+Register the default profile with `default_agent_id` and any additional profiles with `agent_ids` in the backend entry of `config/backends.yaml`.
+
 Resolve qual backend must processar a Message.
 
 Example:
@@ -271,3 +279,4 @@ Capabilities:
 - [ ] Allows discovery dynamic.
 - [ ] Expõe Health and readiness.
 - [ ] Gera Metrics and telemetria.
+

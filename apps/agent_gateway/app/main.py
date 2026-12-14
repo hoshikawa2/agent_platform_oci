@@ -1,11 +1,14 @@
 from __future__ import annotations
 
+import copy
 import logging
 import time
 from uuid import uuid4
 
+import httpx
 from fastapi import FastAPI, HTTPException, Request
 from fastapi.middleware.cors import CORSMiddleware
+from fastapi.responses import JSONResponse
 from pydantic import BaseModel, Field
 
 from agent_framework.analytics.factory import create_analytics_publisher
@@ -16,6 +19,7 @@ from agent_framework.global_supervisor import (
     GlobalSupervisorRouter,
     InMemoryGlobalSessionStore,
 )
+from agent_framework.global_supervisor.readiness import BackendReadinessMonitor
 from app.supervisor_llm import build_supervisor_llm
 from agent_framework.observability.observer import AgentObserver
 from agent_framework.security import install_authentication
@@ -50,6 +54,12 @@ router = GlobalSupervisorRouter(
     min_router_confidence=settings.GLOBAL_MIN_ROUTER_CONFIDENCE,
 )
 backend_client = BackendClient(timeout_seconds=settings.BACKEND_TIMEOUT_SECONDS)
+readiness_monitor = BackendReadinessMonitor(
+    registry,
+    backend_client,
+    interval_seconds=settings.BACKEND_READINESS_INTERVAL_SECONDS,
+    max_staleness_seconds=settings.BACKEND_READINESS_MAX_STALENESS_SECONDS,
+)
 
 
 class GatewayRequest(BaseModel):
@@ -84,12 +94,93 @@ def _as_backend_request(req: GatewayRequest, session_id: str) -> dict:
     }
 
 
+async def _route_with_ready_backends(req: GatewayRequest, route_req: GlobalRouteRequest):
+    ready_backend_ids = await readiness_monitor.ready_backend_ids()
+    backend = None
+    if req.agent_id:
+        try:
+            backend = registry.resolve_agent(req.agent_id)
+        except KeyError as exc:
+            raise HTTPException(
+                status_code=404,
+                detail={"code": "AGENT_NOT_REGISTERED", "agent_id": req.agent_id},
+            ) from exc
+        except ValueError as exc:
+            raise HTTPException(
+                status_code=409,
+                detail={"code": "AGENT_MAPPING_AMBIGUOUS", "agent_id": req.agent_id},
+            ) from exc
+        if req.backend_id and req.backend_id != backend.backend_id:
+            raise HTTPException(
+                status_code=400,
+                detail={
+                    "code": "AGENT_BACKEND_MISMATCH",
+                    "backend_id": req.backend_id,
+                    "agent_id": req.agent_id,
+                    "message": "O agent_id está registrado em outro backend.",
+                },
+            )
+    elif req.backend_id:
+        try:
+            backend = registry.get(req.backend_id)
+        except KeyError as exc:
+            raise HTTPException(
+                status_code=404,
+                detail={"code": "BACKEND_NOT_REGISTERED", "backend_id": req.backend_id},
+            ) from exc
+
+    # Explicit agent selection is resolved inside the gateway. External callers
+    # may omit backend_id; the registry maps agent_id to its hosting backend.
+    if backend is not None:
+        if req.agent_id and req.agent_id != backend.default_agent_id:
+            target_status = await backend_client.readiness(backend, agent_id=req.agent_id)
+            if not target_status.get("ready"):
+                raise HTTPException(
+                    status_code=503,
+                    detail={"code": "AGENT_NOT_READY", "agent_id": req.agent_id},
+                )
+        elif backend.backend_id not in ready_backend_ids:
+            raise HTTPException(
+                status_code=503,
+                detail={
+                    "code": "BACKEND_NOT_READY",
+                    "message": "O backend solicitado não está pronto para receber tráfego.",
+                },
+            )
+        route_req.force_backend = backend.backend_id
+        return await router.route(route_req)
+
+    if not ready_backend_ids:
+        raise HTTPException(
+            status_code=503,
+            detail={"code": "NO_READY_BACKENDS", "message": "Nenhum backend está pronto para receber tráfego."},
+        )
+    request_router = copy.copy(router)
+    request_router.registry = registry.available_view(ready_backend_ids)
+    decision = await request_router.route(route_req)
+    backend = registry.get(decision.backend_id)
+    return decision
+
+
+@app.on_event("startup")
+async def start_readiness_monitor() -> None:
+    await readiness_monitor.start()
+    app.state.startup_complete = True
+
+
+@app.on_event("shutdown")
+async def stop_readiness_monitor() -> None:
+    await readiness_monitor.stop()
+
+
 @app.middleware("http")
 async def noc_middleware(request: Request, call_next):
     started = time.time()
     try:
         response = await call_next(request)
-        await observer.emit_noc("006", {"component": "agent_gateway", "path": request.url.path, "status_code": response.status_code, "duration_ms": int((time.time() - started) * 1000)})
+        is_readiness_probe = request.url.path in {"/live", "/ready", "/backends/readiness"} or request.url.path.endswith("/readiness")
+        if not is_readiness_probe:
+            await observer.emit_noc("006", {"component": "agent_gateway", "path": request.url.path, "status_code": response.status_code, "duration_ms": int((time.time() - started) * 1000)})
         return response
     except Exception as exc:
         await observer.emit_noc("005", {"component": "agent_gateway", "path": request.url.path, "error": str(exc), "duration_ms": int((time.time() - started) * 1000)})
@@ -107,9 +198,36 @@ async def health():
     }
 
 
+@app.get("/live")
+async def live():
+    return {"status": "alive"}
+
+
+@app.get("/ready")
+async def readiness():
+    statuses = await readiness_monitor.snapshot()
+    ready_ids = [backend_id for backend_id, item in statuses.items() if item.get("ready")]
+    is_ready = bool(getattr(app.state, "startup_complete", False) and ready_ids)
+    return JSONResponse(
+        status_code=200 if is_ready else 503,
+        content={
+            "status": "ready" if is_ready else "not_ready",
+            "gateway_ready": bool(getattr(app.state, "startup_complete", False)),
+            "ready_backend_count": len(ready_ids),
+            "configured_backend_count": len(statuses),
+        },
+    )
+
+
 @app.get("/backends")
 async def backends():
     return registry.as_dict()
+
+
+@app.get("/agents")
+async def agents():
+    """List logical agent IDs without exposing backend IDs as routing inputs."""
+    return {"agents": registry.agent_catalog()}
 
 
 @app.get("/backends/health")
@@ -118,6 +236,57 @@ async def backends_health():
     for backend in registry.list():
         results.append(await backend_client.health(backend))
     return {"results": results}
+
+
+@app.get("/backends/readiness")
+async def backends_readiness():
+    statuses = await readiness_monitor.snapshot()
+    is_any_backend_ready = any(item.get("ready") for item in statuses.values())
+    return JSONResponse(
+        status_code=200 if is_any_backend_ready else 503,
+        content={"status": "ready" if is_any_backend_ready else "not_ready", "results": statuses},
+    )
+
+
+@app.get("/agents/{agent_id}/readiness")
+async def agent_readiness(agent_id: str):
+    """Resolve and check an agent without exposing backend_id to the caller."""
+    try:
+        backend = registry.resolve_agent(agent_id)
+    except KeyError as exc:
+        raise HTTPException(
+            status_code=404,
+            detail={"code": "AGENT_NOT_REGISTERED", "agent_id": agent_id},
+        ) from exc
+    except ValueError as exc:
+        raise HTTPException(
+            status_code=409,
+            detail={"code": "AGENT_MAPPING_AMBIGUOUS", "agent_id": agent_id},
+        ) from exc
+
+    if agent_id == backend.default_agent_id:
+        result = (await readiness_monitor.snapshot())[backend.backend_id]
+    else:
+        result = await backend_client.readiness(backend, agent_id=agent_id)
+    content = {key: value for key, value in result.items() if key != "backend_id"}
+    content["agent_id"] = agent_id
+    return JSONResponse(status_code=200 if result.get("ready") else 503, content=content)
+
+
+@app.get("/backends/{backend_id}/readiness")
+async def backend_readiness(backend_id: str, agent_id: str | None = None):
+    if backend_id not in registry.backends:
+        raise HTTPException(status_code=404, detail="Backend não registrado.")
+    statuses = await readiness_monitor.snapshot()
+    backend = registry.get(backend_id)
+    if agent_id and agent_id != backend.default_agent_id:
+        result = await backend_client.readiness(backend, agent_id=agent_id)
+    else:
+        result = statuses[backend_id]
+    return JSONResponse(
+        status_code=200 if result.get("ready") else 503,
+        content=result,
+    )
 
 
 @app.post("/debug/route")
@@ -131,7 +300,7 @@ async def debug_route(req: GatewayRequest):
         force_backend=req.backend_id,
         metadata=req.metadata,
     )
-    decision = await router.route(route_req)
+    decision = await _route_with_ready_backends(req, route_req)
     return decision.model_dump(mode="json")
 
 
@@ -154,12 +323,18 @@ async def gateway_message(req: GatewayRequest):
         force_backend=req.backend_id,
         metadata=req.metadata,
     )
-    decision = await router.route(route_req)
+    decision = await _route_with_ready_backends(req, route_req)
     backend = registry.get(decision.backend_id)
     await observer.emit_ic("GLOBAL_BACKEND_SELECTED", {"session_id": session_id, "backend_id": backend.backend_id, "confidence": decision.confidence, "reason": decision.reason})
+    updates_monitored_profile = not req.agent_id or req.agent_id == backend.default_agent_id
     try:
         result = await backend_client.call_message(backend, _as_backend_request(req, session_id), decision)
+        if updates_monitored_profile:
+            await readiness_monitor.mark_ready(backend.backend_id)
     except Exception as exc:
+        is_backend_failure = not (isinstance(exc, httpx.HTTPStatusError) and exc.response.status_code < 500)
+        if updates_monitored_profile and is_backend_failure:
+            await readiness_monitor.mark_unready(backend.backend_id, type(exc).__name__)
         await observer.emit_noc("005", {"component": "agent_gateway", "backend_id": backend.backend_id, "session_id": session_id, "error": str(exc)})
         raise HTTPException(status_code=502, detail={"message": "Falha ao chamar backend selecionado", "backend_id": backend.backend_id, "error": str(exc)})
 

@@ -157,6 +157,38 @@ Capacidades:
 - Atualização de catálogo
 - Sincronização de metadados
 
+### Readiness hierárquica
+
+- Cada backend nativo expõe `GET /ready`; o Agent Gateway envia o `default_agent_id`
+  configurado no registry e a chamada pode incluir `agent_id` para
+  verificar um perfil específico. Resposta `200` significa pronto; `503` significa
+  que a instância ou o perfil ainda não pode receber tráfego.
+- O Agent Gateway mantém probes periódicos com timeout e idade máxima configuráveis.
+  Estados vencidos deixam de ser considerados prontos.
+- `GET /ready` do gateway retorna `200` quando sua inicialização terminou e ao menos
+  um backend habilitado está pronto; retorna `503` quando nenhum destino pode ser usado.
+- `GET /backends/readiness` expõe o estado por backend e
+  `GET /backends/{backend_id}/readiness` consulta um destino específico. Para
+  verificar um perfil diferente do padrão, use `?agent_id={agent_id}`. Para não
+  expor o `backend_id`, o TIA também pode usar `GET /agents/{agent_id}/readiness`.
+
+`backend_id` identifica o serviço registrado no gateway; `agent_id` identifica
+um perfil carregado pelo runtime do backend. Os valores podem ser diferentes
+e um backend pode hospedar vários perfis. `default_agent_id` associa o perfil
+padrão; `agent_ids` pode listar perfis adicionais. O gateway resolve `agent_id`
+para backend internamente, rejeitando associações ambíguas.
+- `GET /agents` lista os IDs lógicos disponíveis e
+  `GET /agents/{agent_id}/readiness` consulta readiness sem exigir `backend_id`.
+- Para direcionar uma mensagem via `POST /gateway/message`, o TIA pode informar
+  apenas `agent_id`; o gateway resolve o backend internamente. `backend_id` fica
+  como override explícito. Sem ambos, o roteador automático escolhe backend pelo
+  conteúdo da mensagem. IDs registrados em múltiplos backends são rejeitados.
+- O roteamento exclui destinos não prontos. Backend explicitamente forçado e
+  indisponível retorna `503 BACKEND_NOT_READY`. A queda de um backend não derruba o
+  gateway se houver outro destino apto.
+- `/health` e `/live` verificam o serviço; readiness é a admissão de tráfego. Para
+  A2A sem endpoint explícito, o Agent Card é apenas uma verificação de alcance.
+
 ---
 
 ## Health e Operação
@@ -168,6 +200,10 @@ Capacidades:
 | GET | /health |
 | GET | /ready |
 | GET | /backends |
+| GET | /agents |
+| GET | /agents/{agent_id}/readiness |
+| GET | /backends/readiness |
+| GET | /backends/{backend_id}/readiness |
 | GET | /debug/sessions |
 
 ---

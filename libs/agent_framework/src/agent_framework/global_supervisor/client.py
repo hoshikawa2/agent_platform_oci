@@ -86,6 +86,56 @@ class BackendClient:
             except Exception as exc:
                 return {"backend_id": backend.backend_id, "ok": False, "error": str(exc)}
 
+    async def readiness(self, backend: BackendDefinition, agent_id: str | None = None) -> dict[str, Any]:
+        """Probe whether a backend can accept traffic, without exposing its body."""
+        if backend.protocol == "a2a" and backend.readiness_path is None:
+            path = backend.a2a_agent_card_path
+        else:
+            path = backend.readiness_path or "/ready"
+        url = f"{backend.base_url}{path}"
+        target_agent_id = agent_id or backend.default_agent_id
+        params = {"agent_id": target_agent_id} if backend.protocol != "a2a" and target_agent_id else None
+        headers = {}
+        if backend.protocol == "a2a":
+            for header, env_name in backend.a2a_headers_env.items():
+                value = os.environ.get(env_name)
+                if not value:
+                    return {
+                        "backend_id": backend.backend_id,
+                        "ready": False,
+                    "error": "authentication_configuration_missing",
+                    }
+                headers[header] = value
+        started = time.monotonic()
+        try:
+            async with httpx.AsyncClient(
+                timeout=backend.readiness_timeout_seconds,
+                headers=headers,
+            ) as client:
+                resp = await client.get(url, params=params)
+            body = self._safe_json(resp)
+            declared_status = body.get("status") if isinstance(body, dict) else None
+            ready = resp.is_success and declared_status not in {"not_ready", "unready", "starting", "unhealthy"}
+            return {
+                "backend_id": backend.backend_id,
+                "ready": ready,
+                "status_code": resp.status_code,
+                "checked_at": time.time(),
+                "latency_ms": int((time.monotonic() - started) * 1000),
+                "endpoint": path,
+                "agent_id": target_agent_id,
+            }
+        except Exception as exc:
+            return {
+                "backend_id": backend.backend_id,
+                "ready": False,
+                "checked_at": time.time(),
+                "latency_ms": int((time.monotonic() - started) * 1000),
+                "endpoint": path,
+                "agent_id": target_agent_id,
+                "error": type(exc).__name__,
+            }
+
     def _safe_json(self, resp: httpx.Response) -> Any:
         try:
             return resp.json()

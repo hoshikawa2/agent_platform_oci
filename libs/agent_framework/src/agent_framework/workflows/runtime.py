@@ -1,13 +1,14 @@
 from __future__ import annotations
 
 import inspect
+import hashlib
 import logging
 import traceback
 from copy import deepcopy
 from typing import Any
 from uuid import uuid4
 
-from .models import WorkflowDefinition, WorkflowPause, WorkflowRunResult
+from .models import WorkflowDefinition, WorkflowNode, WorkflowPause, WorkflowRunResult
 from .registry import DEFAULT_WORKFLOW_ACTIONS, WorkflowActionRegistry
 from .repository import FileWorkflowRepository
 
@@ -160,12 +161,14 @@ class WorkflowRuntime:
         repository: FileWorkflowRepository,
         *,
         actions: WorkflowActionRegistry | None = None,
+        mcp_tool_router: Any | None = None,
         checkpointer: Any | None = None,
         telemetry: Any | None = None,
         allow_deterministic_fallback: bool = False,
     ) -> None:
         self.repository = repository
         self.actions = actions or DEFAULT_WORKFLOW_ACTIONS
+        self.mcp_tool_router = mcp_tool_router
         self.checkpointer = checkpointer
         self.telemetry = telemetry
         self.allow_deterministic_fallback = bool(allow_deterministic_fallback)
@@ -198,18 +201,144 @@ class WorkflowRuntime:
                 return None if edge.target in {"END", "__end__"} else edge.target
         raise RuntimeError("Nenhuma transição do workflow correspondeu ao estado")
 
+    @staticmethod
+    def _saga_enabled(definition: WorkflowDefinition) -> bool:
+        return bool(definition.saga and definition.saga.enabled)
+
+    @staticmethod
+    def _saga_step_key(state: dict[str, Any], step_id: str, phase: str) -> str:
+        raw = f"{state.get('execution_id')}:{state.get('workflow_name')}:{state.get('workflow_version')}:{step_id}:{phase}"
+        return hashlib.sha256(raw.encode("utf-8")).hexdigest()
+
+    def _begin_saga_step(self, state: dict[str, Any], node: WorkflowNode) -> None:
+        saga = state.setdefault("saga", {})
+        saga.setdefault("status", "RUNNING")
+        saga.setdefault("completed_steps", [])
+        saga.setdefault("compensation_trace", [])
+        saga.setdefault("compensation_errors", [])
+        saga["current_step"] = {
+            "step_id": node.id,
+            "idempotency_key": self._saga_step_key(state, node.id, "forward"),
+        }
+
+    def _complete_saga_step(self, state: dict[str, Any], node: WorkflowNode) -> None:
+        if not self._saga_enabled_from_state(state) or not node.compensation:
+            return
+        completed = state.setdefault("saga", {}).setdefault("completed_steps", [])
+        if node.id not in completed:
+            completed.append(node.id)
+
+    @staticmethod
+    def _saga_enabled_from_state(state: dict[str, Any]) -> bool:
+        return isinstance(state.get("saga"), dict) and bool(state["saga"].get("enabled"))
+
+    def _fail_saga_step(self, state: dict[str, Any], node: WorkflowNode, error: str) -> dict[str, Any]:
+        saga = state.setdefault("saga", {})
+        saga.update({"status": "ROLLING_BACK", "failed_step": node.id, "error": error})
+        state.setdefault("trace", []).append({"node": node.id, "status": "FAILED", "error": error})
+        state["current_node"] = node.id
+        return state
+
+    async def _compensate_saga(self, definition: WorkflowDefinition, state: dict[str, Any]) -> dict[str, Any]:
+        saga = state.setdefault("saga", {})
+        by_id = {node.id: node for node in definition.nodes}
+        completed = list(saga.get("completed_steps") or [])
+        for step_id in reversed(completed):
+            node = by_id.get(step_id)
+            compensation = node.compensation if node else None
+            if compensation is None:
+                continue
+            saga["current_compensation"] = {
+                "step_id": step_id,
+                "idempotency_key": self._saga_step_key(state, step_id, "compensate"),
+            }
+            attempts = compensation.retry + 1
+            last_error: Exception | None = None
+            for attempt in range(1, attempts + 1):
+                try:
+                    params = _render(compensation.input, state)
+                    result = await self._invoke_action(compensation.action, params, state)
+                    if not isinstance(result, dict):
+                        raise TypeError(f"Compensation {compensation.action} deve retornar dict")
+                    if result.get("ok") is False:
+                        raise RuntimeError(str(result.get("error") or "compensação retornou ok=false"))
+                    saga.setdefault("compensation_trace", []).append({
+                        "step_id": step_id, "action": compensation.action,
+                        "attempt": attempt, "status": "COMPENSATED",
+                    })
+                    state.setdefault("trace", []).append({
+                        "node": step_id, "action": compensation.action,
+                        "attempt": attempt, "status": "COMPENSATED",
+                    })
+                    break
+                except Exception as exc:
+                    last_error = exc
+            else:
+                message = str(last_error or "falha de compensação")
+                saga.setdefault("compensation_errors", []).append({"step_id": step_id, "error": message})
+                saga.setdefault("compensation_trace", []).append({
+                    "step_id": step_id, "action": compensation.action,
+                    "attempts": attempts, "status": "COMPENSATION_FAILED", "error": message,
+                })
+                state.setdefault("trace", []).append({
+                    "node": step_id, "action": compensation.action,
+                    "attempts": attempts, "status": "COMPENSATION_FAILED", "error": message,
+                })
+        saga["current_compensation"] = None
+        saga["status"] = "COMPENSATION_FAILED" if saga.get("compensation_errors") else "COMPENSATED"
+        state["current_node"] = "__saga_compensate"
+        return state
+
+    async def _invoke_action(self, action_name: str, params: dict[str, Any], state: dict[str, Any]) -> dict[str, Any]:
+        """Run a registered domain action or the framework-owned MCP action."""
+        if action_name != "mcp_tool":
+            action = self.actions.get(action_name)
+            result = action(params, state)
+            if inspect.isawaitable(result):
+                result = await result
+            if not isinstance(result, dict):
+                raise TypeError(f"Action {action_name} deve retornar dict")
+            return result
+
+        if self.mcp_tool_router is None:
+            raise RuntimeError("Action mcp_tool exige um MCP Tool Router no WorkflowRuntime")
+        tool_name = str(params.get("tool_name") or "").strip()
+        arguments = params.get("arguments")
+        if not tool_name or not isinstance(arguments, dict):
+            raise ValueError("Action mcp_tool exige tool_name estático e arguments object")
+        call_arguments = dict(arguments)
+        policy = self.mcp_tool_router.resolve_execution_policy(tool_name, call_arguments)
+        context = state.get("runtime_context") if isinstance(state.get("runtime_context"), dict) else {}
+        if policy.get("require_confirmation") and call_arguments.get("confirmed") is not True:
+            authorization = context.get("workflow_authorization") if isinstance(context, dict) else {}
+            if not isinstance(authorization, dict) or authorization.get("confirmed") is not True:
+                raise PermissionError(
+                    f"MCP workflow action '{tool_name}' exige confirmação explícita"
+                )
+            # The enclosing transactional workflow is invoked only after the
+            # user's explicit confirmation; nested MCP calls use that authority.
+            call_arguments["confirmed"] = True
+        result = await self.mcp_tool_router.call(
+            tool_name,
+            call_arguments,
+            business_context=context.get("business_context") or {},
+            original_context=context.get("original_context") or {},
+        )
+        if hasattr(result, "model_dump"):
+            return result.model_dump(mode="json")
+        return dict(result)
+
     async def _execute_action_fallback(self, node: Any, state: dict[str, Any]) -> dict[str, Any]:
-        action = self.actions.get(node.action)
+        if self._saga_enabled_from_state(state):
+            self._begin_saga_step(state, node)
         params = _render(node.input, state)
         attempts = node.retry + 1
         last_error: Exception | None = None
         for attempt in range(1, attempts + 1):
             try:
-                result = action(params, state)
-                if inspect.isawaitable(result):
-                    result = await result
-                if not isinstance(result, dict):
-                    raise TypeError(f"Action {node.action} deve retornar dict")
+                result = await self._invoke_action(node.action, params, state)
+                if self._saga_enabled_from_state(state) and result.get("ok") is False:
+                    return self._fail_saga_step(state, node, str(result.get("error") or "action retornou ok=false"))
                 updated = deepcopy(state)
                 updated.setdefault("nodes", {})[node.id] = result
                 updated.setdefault("vars", {})[node.id] = result
@@ -221,10 +350,13 @@ class WorkflowRuntime:
                     "attempt": attempt,
                     "status": "COMPLETED",
                 })
+                self._complete_saga_step(updated, node)
                 return updated
             except Exception as exc:
                 last_error = exc
         assert last_error is not None
+        if self._saga_enabled_from_state(state):
+            return self._fail_saga_step(state, node, str(last_error))
         raise last_error
 
     async def _run_fallback(
@@ -249,6 +381,9 @@ class WorkflowRuntime:
             while current is not None:
                 node = by_id[current]
                 state = await self._execute_action_fallback(node, state)
+                if state.get("saga", {}).get("status") == "ROLLING_BACK":
+                    state = await self._compensate_saga(definition, state)
+                    return self._failed_saga_result(definition, execution_id, state)
                 pause = node.pause if node.pause and node.pause.enabled else None
                 if pause and (pause.when is None or _matches(pause.when, state)):
                     prompt = _resolve(pause.return_from, state)
@@ -352,36 +487,48 @@ class WorkflowRuntime:
             edges.sort(key=lambda e: e.priority)
 
         builder = StateGraph(dict)
+        saga_enabled = self._saga_enabled(definition)
+        saga_compensation_node = "__saga_compensate"
 
         def add_normal_routing(source: str, edges: list[Any]) -> None:
-            if not edges:
+            if not edges and not saga_enabled:
                 builder.add_edge(source, END)
-            elif len(edges) == 1 and not edges[0].when:
+            elif len(edges) == 1 and not edges[0].when and not saga_enabled:
                 builder.add_edge(source, END if edges[0].target in {"END", "__end__"} else edges[0].target)
             else:
                 def route(state: dict[str, Any], *, _edges=tuple(edges)) -> str:
+                    if saga_enabled and (state.get("saga") or {}).get("status") == "ROLLING_BACK":
+                        return saga_compensation_node
+                    if not _edges:
+                        return "__end__"
                     for edge in _edges:
                         if _matches(edge.when, state):
                             return "__end__" if edge.target in {"END", "__end__"} else edge.target
                     raise RuntimeError("Nenhuma transição do workflow correspondeu ao estado")
                 targets = {"__end__": END}
                 targets.update({e.target: e.target for e in edges if e.target not in {"END", "__end__"}})
+                if saga_enabled:
+                    targets[saga_compensation_node] = saga_compensation_node
                 builder.add_conditional_edges(source, route, targets)
 
         for node in definition.nodes:
-            action = self.actions.get(node.action)
+            if node.action != "mcp_tool":
+                self.actions.get(node.action)
 
-            async def execute(state: dict[str, Any], *, _node=node, _action=action):
+            async def execute(state: dict[str, Any], *, _node=node):
+                if saga_enabled:
+                    updated_start = deepcopy(state)
+                    updated_start.setdefault("saga", {}).update({"enabled": True})
+                    self._begin_saga_step(updated_start, _node)
+                    state = updated_start
                 params = _render(_node.input, state)
                 attempts = _node.retry + 1
                 last_error: Exception | None = None
                 for attempt in range(1, attempts + 1):
                     try:
-                        result = _action(params, state)
-                        if inspect.isawaitable(result):
-                            result = await result
-                        if not isinstance(result, dict):
-                            raise TypeError(f"Action {_node.action} deve retornar dict")
+                        result = await self._invoke_action(_node.action, params, state)
+                        if saga_enabled and result.get("ok") is False:
+                            return self._fail_saga_step(state, _node, str(result.get("error") or "action retornou ok=false"))
                         updated = deepcopy(state)
                         updated.setdefault("nodes", {})[_node.id] = result
                         updated.setdefault("vars", {})[_node.id] = result
@@ -393,10 +540,14 @@ class WorkflowRuntime:
                             "attempt": attempt,
                             "status": "COMPLETED",
                         })
+                        if saga_enabled:
+                            self._complete_saga_step(updated, _node)
                         return updated
                     except Exception as exc:
                         last_error = exc
                 assert last_error is not None
+                if saga_enabled:
+                    return self._fail_saga_step(state, _node, str(last_error))
                 raise last_error
 
             builder.add_node(node.id, execute)
@@ -406,6 +557,8 @@ class WorkflowRuntime:
                 pause_id = f"{node.id}__pause"
 
                 def should_pause(state: dict[str, Any], *, _pause=pause) -> str:
+                    if saga_enabled and (state.get("saga") or {}).get("status") == "ROLLING_BACK":
+                        return "rollback"
                     if _pause.when is None or _matches(_pause.when, state):
                         return "pause"
                     return "continue"
@@ -440,7 +593,7 @@ class WorkflowRuntime:
                 builder.add_conditional_edges(
                     node.id,
                     should_pause,
-                    {"pause": pause_id, "continue": f"{node.id}__continue"},
+                    {"pause": pause_id, "continue": f"{node.id}__continue", **({"rollback": saga_compensation_node} if saga_enabled else {})},
                 )
                 # tiny pass-through node lets us attach the original routing only once
                 continue_id = f"{node.id}__continue"
@@ -453,6 +606,12 @@ class WorkflowRuntime:
                     add_normal_routing(pause_id, edges)
             else:
                 add_normal_routing(node.id, edges)
+
+        if saga_enabled:
+            async def compensate(state: dict[str, Any]) -> dict[str, Any]:
+                return await self._compensate_saga(definition, deepcopy(state))
+            builder.add_node(saga_compensation_node, compensate)
+            builder.add_edge(saga_compensation_node, END)
 
         builder.set_entry_point(definition.start)
         graph = builder.compile(checkpointer=self.checkpointer)
@@ -514,6 +673,9 @@ class WorkflowRuntime:
         a truthy ``next`` after the final action node has already completed.
         """
         current_node = state.get("current_node")
+        saga = state.get("saga") or {}
+        if current_node == "__saga_compensate" and saga.get("status") in {"COMPENSATED", "COMPENSATION_FAILED"}:
+            return True
         if not isinstance(current_node, str) or not current_node:
             return False
         for edge in self._outgoing(definition).get(current_node, []):
@@ -522,11 +684,30 @@ class WorkflowRuntime:
         return False
 
     def _result_from_state(self, definition: WorkflowDefinition, eid: str, state: dict[str, Any]) -> WorkflowRunResult:
+        result_state = deepcopy(state)
+        saga = result_state.get("saga")
+        if self._saga_enabled(definition) and isinstance(saga, dict) and saga.get("status") == "RUNNING":
+            saga["status"] = "SUCCEEDED"
+        if self._saga_enabled(definition) and isinstance(saga, dict) and saga.get("status") in {"COMPENSATED", "COMPENSATION_FAILED"}:
+            return self._failed_saga_result(definition, eid, result_state)
         return WorkflowRunResult(
             execution_id=eid,
             workflow_name=definition.name,
             workflow_version=definition.version,
             status="COMPLETED",
+            output=dict(state.get("nodes") or {}),
+            state=result_state,
+            trace=list(result_state.get("trace") or []),
+        )
+
+    def _failed_saga_result(self, definition: WorkflowDefinition, eid: str, state: dict[str, Any]) -> WorkflowRunResult:
+        saga = state.get("saga") or {}
+        return WorkflowRunResult(
+            execution_id=eid,
+            workflow_name=definition.name,
+            workflow_version=definition.version,
+            status="FAILED",
+            error=str(saga.get("error") or "Saga falhou; veja os resultados de compensação."),
             output=dict(state.get("nodes") or {}),
             state=state,
             trace=list(state.get("trace") or []),
@@ -539,6 +720,7 @@ class WorkflowRuntime:
         *,
         version: int | None = None,
         execution_id: str | None = None,
+        runtime_context: dict[str, Any] | None = None,
     ) -> WorkflowRunResult:
         definition = self.repository.get_version(name, version) if version else self.repository.get_active(name)
         eid = execution_id or str(uuid4())
@@ -552,7 +734,20 @@ class WorkflowRuntime:
             "output": {},
             "trace": [],
             "current_node": None,
+            "runtime_context": deepcopy(runtime_context or {}),
         }
+        if self._saga_enabled(definition):
+            initial["saga"] = {
+                "enabled": True,
+                "status": "RUNNING",
+                "completed_steps": [],
+                "compensation_trace": [],
+                "compensation_errors": [],
+                "failed_step": None,
+                "error": None,
+                "current_step": None,
+                "current_compensation": None,
+            }
         config = {"configurable": {"thread_id": eid}}
         if self.allow_deterministic_fallback:
             try:

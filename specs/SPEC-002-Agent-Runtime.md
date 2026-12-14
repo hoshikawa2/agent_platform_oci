@@ -329,3 +329,7 @@ Erros operacionais devem ser correlacionados por `conversation_key` ou `session_
 - [`SPEC-005 — Guardrails`](SPEC-005-Guardrails.md)
 - [`SPEC-007 — Observability`](SPEC-007-Observability.md)
 - [`SPEC-012 — Canonical Contracts`](SPEC-012-Canonical-Contracts.md)
+
+## Especificação relacionada
+
+[Saga transacional](SPEC-021-Transactional-Saga.md).

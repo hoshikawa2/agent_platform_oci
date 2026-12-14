@@ -20,13 +20,16 @@ spec:
           envFrom:
             - configMapRef: {name: agent-platform-config}
             - secretRef: {name: agent-platform-secrets}
-          readinessProbe:
-            httpGet: {path: /health, port: 8000}
-            initialDelaySeconds: 20
+          startupProbe:
+            httpGet: {path: /live, port: 8000}
             periodSeconds: 10
+            failureThreshold: 30
+          readinessProbe:
+            httpGet: {path: /ready, port: 8000}
+            periodSeconds: 5
+            failureThreshold: 2
           livenessProbe:
-            httpGet: {path: /health, port: 8000}
-            initialDelaySeconds: 40
+            httpGet: {path: /live, port: 8000}
             periodSeconds: 20
           resources:
             requests: {cpu: "250m", memory: "512Mi"}

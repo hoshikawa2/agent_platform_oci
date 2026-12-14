@@ -127,6 +127,23 @@ intents:
       - Cancele o pedido.
       - Quero cancelar a compra.
 
+  - name: retail_checkout
+    domain: retail
+    agent: orders_agent
+    description: Finalização de um carrinho novo pelo fluxo transacional Saga.
+    priority: 10
+    mcp_tools:
+      - concluir_checkout
+    keywords:
+      - concluir checkout
+      - finalizar checkout
+      - fechar carrinho
+      - processar checkout
+      - finalizar compra
+    examples:
+      - Concluir checkout do carrinho TESTE-SAGA-001 no valor de 10.
+      - Quero finalizar a compra do carrinho de teste.
+
   - name: retail_order_tracking
     domain: retail
     agent: orders_agent

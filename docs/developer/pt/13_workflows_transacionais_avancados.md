@@ -95,6 +95,10 @@ edges:
 
 Salve como `workflows/devolucao_pedido.v1.yaml`. O arquivo `devolucao_pedido.active.yaml` deve apontar para uma definição válida da versão ativa. IDs de nós não podem repetir; `start`, destinos e `resume_from` precisam existir. `retry` aceita de 0 a 10. Paths `$.input.*` leem a entrada e `$.nodes.<id>.*` leem resultados anteriores.
 
+### Saga e actions MCP embutidas
+
+Para uma transação que atravessa serviços independentes, declare `saga.enabled: true`, `execution.mode: saga`, `side_effect: true` nos passos de escrita e uma compensação por passo. O runtime executa compensações concluídas em ordem inversa quando uma etapa falha. A action genérica `mcp_tool` chama tools já cadastradas no MCP; ela aceita `tool_name` estático e `arguments` com paths do workflow. Assim, não é necessário criar uma action Python intermediária para cada chamada MCP. A compensação também é uma tool MCP, marcada `operation_type: internal`, sem confirmação e com idempotência no serviço. O exemplo executável `checkout_saga` está em `workflows/` no template e seus serviços de demonstração estão no retail MCP server. Veja também [o guia de Saga do framework](../../../libs/agent_framework/docs/TRANSACTIONAL_WORKFLOWS_PT.md).
+
 ### Actions pertencentes ao agente
 
 ```python workflow-actions-example
@@ -181,3 +185,7 @@ Quando o usuário abandona a transação, limpe `pending_tool_call`, argumentos 
 ### Como testar
 
 Teste grafo inválido, caminho válido/inválido, retry, pause/resume, resposta não reconhecida, intent shift, duplicidade, falha do provider de idempotência e replay após finalização. O contrato copiável deste capítulo é validado por `tests/test_advanced_developer_documentation.py`.
+
+### Saga transacional com compensação
+
+[Guia de implementação e teste](../../features/pt-BR/17_transactional_saga.md) · [SPEC](../../../specs/SPEC-021-Transactional-Saga.md).

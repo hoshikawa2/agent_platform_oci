@@ -20,3 +20,6 @@ To implement these features together in a real agent, also use [13 — Advanced 
 - [Post Finalization Replay](14_post_finalization_replay.md)
 - [Retrieval / Tool Guardrails](15_retrieval_tool_guardrails.md)
 - [Multi-Intent Planning](16_multi_intent_planning.md)
+
+- [Transactional Saga with compensation](17_transactional_saga.md)
+- [Timeouts, fallbacks and operational resilience](18_timeouts_and_resilience.md)

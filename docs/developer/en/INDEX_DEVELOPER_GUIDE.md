@@ -166,3 +166,8 @@ When evolving a feature:
 - update the specialized manual with behavior, configuration, examples, and troubleshooting;
 - update SPECs if the contract changed;
 - keep release notes as history, not as the only current documentation.
+
+### Saga and operational resilience
+
+- [Transactional Saga with compensation](../../features/en/17_transactional_saga.md) — confirmation, MCP steps, reverse compensation and proof of rollback.
+- [Timeouts, fallbacks and operational resilience](../../features/en/18_timeouts_and_resilience.md) — component timeouts, sink health, fallbacks and fault injection.

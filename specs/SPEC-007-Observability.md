@@ -200,3 +200,7 @@ Relatórios de homologação incluem:
 | MCP Gateway | Aplicação de governança e roteamento de tools MCP. |
 | Evaluator | Camada de avaliação online/offline, regressão e certificação. |
 | Business Context | Conjunto de chaves canônicas de negócio: customer_key, contract_key, interaction_key, account_key, resource_key e session_key. |
+
+## Especificação relacionada
+
+[Timeouts e resiliência](SPEC-022-Timeouts-and-Resilience.md).

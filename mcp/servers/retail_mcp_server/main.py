@@ -1,6 +1,10 @@
 from fastapi import FastAPI
 from pydantic import BaseModel
 from typing import Any
+try:  # supports both `uvicorn main:app` and package imports
+    from . import saga_services
+except ImportError:  # pragma: no cover - selected by the documented Docker command
+    import saga_services
 
 app = FastAPI(title="Retail MCP Server Example")
 
@@ -33,6 +37,11 @@ TOOLS = {
         "description": "Simula abertura de solicitação de devolução.",
         "input_schema": {"order_id": "string", "reason": "string"},
     },
+    "reserve_inventory": {"description": "Reserves checkout inventory idempotently.", "input_schema": {"cart_id": "string", "idempotency_key": "string"}},
+    "release_inventory": {"description": "Releases a prior inventory reservation (Saga compensation).", "input_schema": {"reservation_id": "string", "idempotency_key": "string"}},
+    "charge_payment": {"description": "Charges a checkout payment idempotently.", "input_schema": {"cart_id": "string", "amount": "number", "idempotency_key": "string"}},
+    "refund_payment": {"description": "Refunds a prior payment (Saga compensation).", "input_schema": {"payment_id": "string", "idempotency_key": "string"}},
+    "validate_checkout": {"description": "Performs final read-only checkout validation; can simulate rejection.", "input_schema": {"cart_id": "string", "simulate_rejection": "boolean"}},
 }
 
 @app.get("/health")
@@ -123,6 +132,19 @@ async def call_tool(call: ToolCall):
             "status": "ABERTO",
             "orientacao": "Solicitação registrada para análise conforme política de devolução.",
         }
+    elif name == "reserve_inventory":
+        result = saga_services.reserve_inventory(str(args["cart_id"]), str(args["idempotency_key"]))
+    elif name == "release_inventory":
+        result = saga_services.release_inventory(str(args["reservation_id"]), str(args["idempotency_key"]))
+    elif name == "charge_payment":
+        result = saga_services.charge_payment(str(args["cart_id"]), float(args["amount"]), str(args["idempotency_key"]))
+    elif name == "refund_payment":
+        result = saga_services.refund_payment(str(args["payment_id"]), str(args["idempotency_key"]))
+    elif name == "validate_checkout":
+        try:
+            result = saga_services.validate_checkout(str(args["cart_id"]), bool(args.get("simulate_rejection", False)))
+        except ValueError as exc:
+            return {"ok": False, "error": str(exc), "metadata": {"server": "retail", "tool": name}}
     else:
         result = {}
 

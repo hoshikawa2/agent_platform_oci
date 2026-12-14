@@ -31,6 +31,8 @@ class GatewaySettings(BaseSettings):
     GLOBAL_MIN_ROUTER_CONFIDENCE: float = 0.55
     GLOBAL_SESSION_TTL_SECONDS: int = 3600
     BACKEND_TIMEOUT_SECONDS: float = 120.0
+    BACKEND_READINESS_INTERVAL_SECONDS: float = Field(default=5.0, gt=0)
+    BACKEND_READINESS_MAX_STALENESS_SECONDS: float = Field(default=15.0, gt=0)
 
     # Reusa o provider do framework para o supervisor LLM.
     LLM_PROVIDER: Literal["mock", "oci_openai", "oci_sdk", "openai_compatible"] = "mock"

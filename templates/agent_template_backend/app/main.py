@@ -6,7 +6,7 @@ import time
 
 from fastapi import FastAPI, HTTPException, Request
 from fastapi.middleware.cors import CORSMiddleware
-from fastapi.responses import StreamingResponse
+from fastapi.responses import JSONResponse, StreamingResponse
 from pydantic import BaseModel
 
 from agent_framework.channels.base import ChannelResponse
@@ -16,7 +16,7 @@ from agent_framework.channels.transcription import fix_whole_utterance_transcrip
 from agent_framework.config.agent_registry import AgentProfileRegistry
 from agent_framework.config.settings import settings
 from agent_framework.analytics.factory import create_analytics_publisher
-from agent_framework.observer import configure as configure_global_observer
+from agent_framework.observer import configure as configure_global_observer, shutdown as shutdown_global_observer
 from agent_framework.llm.providers import create_llm
 from agent_framework.memory.message_history import create_memory
 from agent_framework.memory.summary_memory import create_conversation_summary_memory
@@ -87,12 +87,13 @@ async def observability_context_middleware(request: Request, call_next):
     try:
         response = await call_next(request)
         response.headers["x-request-id"] = request_id
-        await telemetry.event("http.request.completed", {
-            "method": request.method,
-            "path": request.url.path,
-            "status_code": response.status_code,
-            "duration_ms": int((time.time() - started) * 1000),
-        }, kind="http")
+        if request.url.path not in {"/live", "/ready"}:
+            await telemetry.event("http.request.completed", {
+                "method": request.method,
+                "path": request.url.path,
+                "status_code": response.status_code,
+                "duration_ms": int((time.time() - started) * 1000),
+            }, kind="http")
         return response
     except Exception as exc:
         await telemetry.event("http.request.failed", {
@@ -492,13 +493,54 @@ async def _process_gateway_message(req: GatewayRequest, emit_sse: bool = False, 
             return rendered
 
 
+@app.on_event("startup")
+async def initialize_readiness() -> None:
+    """Publish readiness only after the agent registry is available."""
+    profiles = agent_profiles.list_profiles()
+    app.state.ready_agent_ids = {profile.agent_id for profile in profiles}
+    app.state.startup_complete = bool(app.state.ready_agent_ids)
+
+
+@app.get("/live")
+async def live():
+    """Liveness is process-only and must not depend on remote services."""
+    return {"status": "alive"}
+
+
+@app.get("/ready")
+async def readiness(agent_id: str | None = None):
+    """Expose service or agent-specific readiness to TIA and the platform."""
+    ready_agent_ids = getattr(app.state, "ready_agent_ids", set())
+    startup_complete = getattr(app.state, "startup_complete", False)
+    target_agent = agent_id or agent_profiles.default_agent_id
+    checks = {
+        "startup_complete": startup_complete,
+        "agent_loaded": bool(target_agent and target_agent in ready_agent_ids),
+    }
+    is_ready = all(checks.values())
+    return JSONResponse(
+        status_code=200 if is_ready else 503,
+        content={
+            "status": "ready" if is_ready else "not_ready",
+            "agent_id": target_agent,
+            "checks": checks,
+        },
+    )
+
+
 @app.get("/health")
 async def health():
+    analytics_health = analytics.health() if hasattr(analytics, "health") else {
+        "enabled": settings.ENABLE_ANALYTICS or settings.ENABLE_LANGFUSE,
+        "buffered": False,
+    }
     return {
         "status": "ok",
         "llm_provider": settings.LLM_PROVIDER,
         "llm_class": llm.__class__.__name__,
         "langfuse_enabled": telemetry.is_enabled(),
+        "telemetry": telemetry.health(),
+        "analytics": analytics_health,
         "agents": [p.agent_id for p in agent_profiles.list_profiles()],
         "default_agent_id": agent_profiles.default_agent_id,
         "routing_mode": settings.ROUTING_MODE,
@@ -655,7 +697,11 @@ async def get_session_checkpoint(session_id: str):
 
 @app.on_event("shutdown")
 async def shutdown():
-    telemetry.shutdown()
+    publisher_shutdown = getattr(analytics, "shutdown", None)
+    if callable(publisher_shutdown):
+        await publisher_shutdown()
+    await shutdown_global_observer()
+    await telemetry.shutdown_async()
 
 
 # Optional direct A2A endpoint for agents built with the framework template.

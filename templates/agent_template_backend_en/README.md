@@ -4233,3 +4233,16 @@ O template também pode expor `/a2a`, com Tasks, consulta de status e streaming
 SSE, usando `ENABLE_A2A=true` e `A2A_TASK_MODE=true`. Consulte
 [A2A assíncrono](../../docs/A2A_ASSINCRONO.md) para ativação e integração ao Gateway.
 Os endpoints nativos permanecem disponíveis.
+
+## Transactional Saga with compensation
+
+The shared framework runtime executes deterministic workflows in Saga mode. The logical operation still requires explicit confirmation; the runtime then executes the configured MCP steps and, on failure, invokes compensation services in reverse order. Set `ENABLE_TRANSACTIONAL_WORKFLOWS=true` and `WORKFLOWS_PATH=./workflows`. The `checkout_saga` demo and its `reserve_inventory`, `release_inventory`, `charge_payment`, `refund_payment`, and `validate_checkout` tools are included in this template.
+
+Select the Saga in `config/tool_policies.yaml` with `execution.mode: saga` and the workflow name. Compensation tools must be `internal`, require no confirmation, and accept an idempotency key. The included retail MCP server demonstrates reservation, charge, refund, and release with in-memory state only. For production, implement durable idempotency and business state in the domain services and configure persistence/checkpointing to match your operational policy.
+
+See [Advanced transactional workflows](../../docs/developer/en/13_advanced_transactional_workflows.md) for the contract, recovery, and operational limits.
+
+## Saga and operational resilience — developer guides
+
+- [Transactional Saga](../../docs/features/en/17_transactional_saga.md)
+- [Timeouts and fallbacks](../../docs/features/en/18_timeouts_and_resilience.md)

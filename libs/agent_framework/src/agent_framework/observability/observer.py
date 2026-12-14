@@ -82,3 +82,13 @@ class AgentObserver:
     async def emit_grl(self, code: str, payload: dict[str, Any] | None = None, **metadata: Any) -> dict[str, Any]:
         meta = {**dict(metadata), "grl": True}
         return await self.emit(code, payload, metadata=meta)
+
+    async def shutdown(self, timeout_seconds: float | None = None) -> bool:
+        """Give buffered analytics a bounded opportunity to drain on shutdown."""
+        shutdown = getattr(self.analytics, "shutdown", None)
+        if not callable(shutdown):
+            return True
+        result = shutdown(timeout_seconds=timeout_seconds)
+        if hasattr(result, "__await__"):
+            return bool(await result)
+        return bool(result)

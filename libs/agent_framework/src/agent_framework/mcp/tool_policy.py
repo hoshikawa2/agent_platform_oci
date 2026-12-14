@@ -8,7 +8,7 @@ from pydantic import BaseModel, Field
 
 
 class WorkflowExecutionPolicy(BaseModel):
-    mode: Literal["direct_tool", "workflow", "agent"] = "direct_tool"
+    mode: Literal["direct_tool", "workflow", "saga", "agent"] = "direct_tool"
     workflow: str | None = None
     version: int | Literal["active"] = "active"
 

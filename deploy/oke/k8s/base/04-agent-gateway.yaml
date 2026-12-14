@@ -24,13 +24,16 @@ spec:
             - name: backends
               mountPath: /app/config/backends.yaml
               subPath: backends.yaml
-          readinessProbe:
-            httpGet: {path: /health, port: 8010}
-            initialDelaySeconds: 15
+          startupProbe:
+            httpGet: {path: /live, port: 8010}
             periodSeconds: 10
+            failureThreshold: 30
+          readinessProbe:
+            httpGet: {path: /ready, port: 8010}
+            periodSeconds: 5
+            failureThreshold: 2
           livenessProbe:
-            httpGet: {path: /health, port: 8010}
-            initialDelaySeconds: 30
+            httpGet: {path: /live, port: 8010}
             periodSeconds: 20
           resources:
             requests: {cpu: "200m", memory: "256Mi"}

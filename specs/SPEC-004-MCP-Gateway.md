@@ -229,3 +229,7 @@ execution:
 ## Política mínima de operação
 
 Antes de encaminhar uma tool, o runtime deve aplicar a política opcional do backend em `config/tool_policies.yaml`. Os tipos canônicos são `read_only` e `transactional`; esta última pode exigir confirmação booleana explícita e campos obrigatórios. A ausência do arquivo não é erro e preserva os campos legados de `tools.yaml`. A política conversacional não substitui autenticação, autorização, idempotência nem atomicidade no MCP Server.
+
+## Especificação relacionada
+
+[Saga transacional](SPEC-021-Transactional-Saga.md).

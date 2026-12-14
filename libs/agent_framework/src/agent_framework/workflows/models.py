@@ -61,12 +61,49 @@ class WorkflowPause(BaseModel):
     resume_from: str | None = None
 
 
+class WorkflowCompensation(BaseModel):
+    """Reverse action for a side-effecting saga step."""
+
+    action: str = Field(min_length=1)
+    input: dict[str, Any] = Field(default_factory=dict)
+    retry: int = Field(default=0, ge=0, le=10)
+
+    @model_validator(mode="after")
+    def validate_mcp_input(self) -> "WorkflowCompensation":
+        if self.action == "mcp_tool":
+            tool_name = self.input.get("tool_name")
+            if not isinstance(tool_name, str) or not tool_name.strip() or tool_name.startswith("$."):
+                raise ValueError("A compensação mcp_tool exige tool_name estático")
+            if not isinstance(self.input.get("arguments", {}), dict):
+                raise ValueError("A compensação mcp_tool exige arguments como objeto")
+        return self
+
+
+class WorkflowSaga(BaseModel):
+    """Opt-in distributed-transaction semantics for a deterministic workflow."""
+
+    enabled: bool = True
+    failure_strategy: Literal["compensate"] = "compensate"
+
+
 class WorkflowNode(BaseModel):
     id: str = Field(min_length=1)
     action: str = Field(min_length=1)
     input: dict[str, Any] = Field(default_factory=dict)
     retry: int = Field(default=0, ge=0, le=10)
     pause: WorkflowPause | None = None
+    side_effect: bool = False
+    compensation: WorkflowCompensation | None = None
+
+    @model_validator(mode="after")
+    def validate_mcp_input(self) -> "WorkflowNode":
+        if self.action == "mcp_tool":
+            tool_name = self.input.get("tool_name")
+            if not isinstance(tool_name, str) or not tool_name.strip() or tool_name.startswith("$."):
+                raise ValueError("A action mcp_tool exige tool_name estático")
+            if not isinstance(self.input.get("arguments", {}), dict):
+                raise ValueError("A action mcp_tool exige arguments como objeto")
+        return self
 
 
 class WorkflowEdge(BaseModel):
@@ -83,6 +120,7 @@ class WorkflowDefinition(BaseModel):
     start: str = Field(min_length=1)
     nodes: list[WorkflowNode]
     edges: list[WorkflowEdge]
+    saga: WorkflowSaga | None = None
 
     @model_validator(mode="after")
     def validate_graph(self) -> "WorkflowDefinition":
@@ -95,11 +133,34 @@ class WorkflowDefinition(BaseModel):
         for node in self.nodes:
             if node.pause and node.pause.resume_from and node.pause.resume_from not in known:
                 raise ValueError(f"resume_from inexistente em {node.id}: {node.pause.resume_from}")
+            if self.saga and self.saga.enabled and node.side_effect and node.compensation is None:
+                raise ValueError(f"Passo com efeito colateral sem compensação em Saga: {node.id}")
         for edge in self.edges:
             if edge.source not in known:
                 raise ValueError(f"Origem inexistente: {edge.source}")
             if edge.target not in known and edge.target not in {"END", "__end__"}:
                 raise ValueError(f"Destino inexistente: {edge.target}")
+        if self.saga and self.saga.enabled:
+            outgoing: dict[str, list[str]] = {}
+            for edge in self.edges:
+                if edge.target in known:
+                    outgoing.setdefault(edge.source, []).append(edge.target)
+            visiting: set[str] = set()
+            visited: set[str] = set()
+
+            def visit(node_id: str) -> None:
+                if node_id in visiting:
+                    raise ValueError("Workflows Saga não podem conter ciclos; use retry no passo")
+                if node_id in visited:
+                    return
+                visiting.add(node_id)
+                for target in outgoing.get(node_id, []):
+                    visit(target)
+                visiting.remove(node_id)
+                visited.add(node_id)
+
+            for node_id in ids:
+                visit(node_id)
         return self
 
 

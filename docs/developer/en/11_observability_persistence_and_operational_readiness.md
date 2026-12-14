@@ -738,3 +738,7 @@ The files below were consolidated into this manual:
 ### Maintenance rule
 
 New fixes or evolutions for this subject should update this consolidated document. Release notes may continue to exist as history, but they should not be required to understand or implement the feature.
+
+### Timeouts, fallbacks and operational resilience
+
+[Implementation and testing guide](../../features/en/18_timeouts_and_resilience.md) · [SPEC](../../../specs/en/SPEC-022-Timeouts-and-Resilience.md).

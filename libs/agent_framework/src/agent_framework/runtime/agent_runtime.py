@@ -10,6 +10,7 @@ import logging
 import re
 import uuid
 from dataclasses import dataclass, field
+from pathlib import Path
 from typing import Any, Iterable, Mapping
 
 
@@ -1499,6 +1500,24 @@ class AgentRuntimeMixin:
 
     async def _call_mcp_tool(self, tool_name: str, arguments: dict[str, Any] | None, state: dict[str, Any]) -> dict[str, Any]:
         args = await self._extract_mcp_parameters(tool_name, dict(arguments or {}), state)
+        policy = self._resolve_tool_execution_policy(tool_name, args)
+        execution = dict(policy.get("execution") or {})
+        execution_mode = str(execution.get("mode") or "direct_tool")
+        workflows_enabled = bool(
+            getattr(getattr(self, "settings", None), "ENABLE_TRANSACTIONAL_WORKFLOWS", False)
+        )
+        if execution_mode == "saga" and not workflows_enabled:
+            return {
+                "ok": False,
+                "tool_name": tool_name,
+                "execution_mode": "saga",
+                "blocked": True,
+                "error": "Saga está desabilitado; ative ENABLE_TRANSACTIONAL_WORKFLOWS para executar esta operação.",
+            }
+        if workflows_enabled and execution_mode in {"workflow", "saga"}:
+            return await self._execute_configured_workflow(
+                tool_name, args, state, policy=policy, execution_mode=execution_mode
+            )
         telemetry = getattr(self, "telemetry", None)
 
         prepared_server, effective_args, prepare_error = self._prepare_mcp_call(tool_name, args, state)
@@ -1641,6 +1660,145 @@ class AgentRuntimeMixin:
                 component="agent_runtime.mcp_cache",
             )
         return result
+
+    def _get_workflow_tool_executor(self):
+        executor = getattr(self, "_workflow_tool_executor", None)
+        if executor is not None:
+            return executor
+        from agent_framework.workflows import FileWorkflowRepository, WorkflowRuntime, WorkflowToolExecutor
+
+        settings = getattr(self, "settings", None)
+        configured_path = getattr(settings, "WORKFLOWS_PATH", "./workflows") if settings else "./workflows"
+        workflow_path = Path(configured_path)
+        if not workflow_path.is_absolute():
+            workflow_path = Path.cwd() / workflow_path
+        checkpointer = getattr(self, "workflow_checkpointer", None)
+        if checkpointer is None and settings is not None:
+            from agent_framework.checkpoints.langgraph_saver import create_langgraph_checkpointer
+
+            checkpointer = create_langgraph_checkpointer(settings)
+            self.workflow_checkpointer = checkpointer
+        runtime = WorkflowRuntime(
+            FileWorkflowRepository(workflow_path),
+            mcp_tool_router=getattr(self, "tool_router", None),
+            checkpointer=checkpointer,
+            telemetry=getattr(self, "telemetry", None),
+        )
+        executor = WorkflowToolExecutor(runtime)
+        self._workflow_tool_executor = executor
+        return executor
+
+    async def _execute_configured_workflow(
+        self,
+        tool_name: str,
+        arguments: dict[str, Any],
+        state: dict[str, Any],
+        *,
+        policy: dict[str, Any],
+        execution_mode: str,
+    ) -> dict[str, Any]:
+        """Run a policy-selected workflow/Saga through the shared framework path."""
+        guardrail_pipeline = getattr(self, "guardrail_pipeline", None)
+        if guardrail_pipeline is not None:
+            _, decisions = await guardrail_pipeline.run_tool(
+                tool_name,
+                arguments,
+                {"state": state, "intent": state.get("intent"), "route": state.get("route")},
+            )
+            serialized = [d.model_dump() if hasattr(d, "model_dump") else dict(d) for d in decisions]
+            state.setdefault("guardrails", []).extend(serialized)
+            blocked = next((d for d in decisions if not bool(getattr(d, "allowed", True))), None)
+            if blocked is not None:
+                reason = getattr(blocked, "reason", None) or "Tool bloqueada por guardrail"
+                await self._emit_grl(
+                    getattr(blocked, "code", "TOOL_VAL"), state,
+                    {"tool_name": tool_name, "reason": reason},
+                    component="agent_runtime.tool_guardrail",
+                )
+                return {
+                    "ok": False, "tool_name": tool_name, "execution_mode": execution_mode,
+                    "skipped": True, "guardrail_blocked": True, "error": reason,
+                    "guardrails": serialized,
+                }
+
+        execution = dict(policy.get("execution") or {})
+        workflow_name = execution.get("workflow") or tool_name
+        await self._emit_ic(
+            "IC.TRANSACTIONAL_WORKFLOW_STARTED", state,
+            {"tool_name": tool_name, "workflow_name": workflow_name,
+             "workflow_version": execution.get("version", "active"),
+             "execution_mode": execution_mode},
+            component="agent_runtime.transactional_workflow",
+        )
+        runtime_context = self.get_runtime_context(state)
+        workflow_arguments = dict(arguments)
+        active_transaction = state.get("active_transaction")
+        if isinstance(active_transaction, dict) and active_transaction.get("transaction_id"):
+            # Derive Saga idempotency keys from the durable conversation transaction
+            # so a retry after checkpoint recovery reuses the same execution ID.
+            workflow_arguments.setdefault(
+                "workflow_execution_id", str(active_transaction["transaction_id"])
+            )
+        workflow_result = await self._get_workflow_tool_executor().execute_from_policy(
+            tool_name=tool_name,
+            arguments=workflow_arguments,
+            policy=policy,
+            runtime_context={
+                "business_context": runtime_context.business_context,
+                "original_context": runtime_context.as_original_context(),
+            },
+        )
+        if workflow_result is None:
+            return {
+                "ok": False, "tool_name": tool_name, "execution_mode": execution_mode,
+                "error": "A política selecionou um workflow, mas nenhum workflow foi executado.",
+            }
+        completed = workflow_result.get("status") == "COMPLETED"
+        workflow_state = workflow_result.get("state") or {}
+        normalized = {
+            "ok": completed,
+            "tool_name": tool_name,
+            "execution_mode": execution_mode,
+            "workflow_name": workflow_result.get("workflow_name"),
+            "workflow_version": workflow_result.get("workflow_version"),
+            "workflow_execution_id": workflow_result.get("execution_id"),
+            "status": workflow_result.get("status"),
+            "data": workflow_result.get("output") or {},
+            "workflow_state": workflow_state,
+            "error": workflow_result.get("error"),
+            "cached": False,
+        }
+        state["workflow_execution"] = {
+            "execution_id": normalized["workflow_execution_id"],
+            "workflow_name": normalized["workflow_name"],
+            "workflow_version": normalized["workflow_version"],
+            "status": normalized["status"],
+            "execution_mode": execution_mode,
+        }
+        if execution_mode == "saga":
+            state["saga_execution"] = workflow_state.get("saga") if isinstance(workflow_state, dict) else None
+        saga_observation = {}
+        saga_state = state.get("saga_execution") if execution_mode == "saga" else None
+        if isinstance(saga_state, dict):
+            saga_observation = {
+                "saga_status": saga_state.get("status"),
+                "saga_failed_step": saga_state.get("failed_step"),
+                "saga_completed_steps": list(saga_state.get("completed_steps") or []),
+                "saga_compensation_trace": list(saga_state.get("compensation_trace") or []),
+                "saga_compensation_errors": list(saga_state.get("compensation_errors") or []),
+            }
+        await self._emit_ic(
+            "IC.TRANSACTIONAL_WORKFLOW_COMPLETED" if completed else "IC.TRANSACTIONAL_WORKFLOW_FAILED",
+            state,
+            {
+                "tool_name": tool_name,
+                **state["workflow_execution"],
+                "error": normalized.get("error"),
+                **saga_observation,
+            },
+            component="agent_runtime.transactional_workflow",
+        )
+        return normalized
 
     @staticmethod
     def _confirmation_decision(text: str) -> str | None:

@@ -814,21 +814,21 @@ spec:
 
           startupProbe:
             httpGet:
-              path: /health
+              path: /live
               port: http
             periodSeconds: 5
             failureThreshold: 24
 
           readinessProbe:
             httpGet:
-              path: /health
+              path: /ready
               port: http
             periodSeconds: 10
             failureThreshold: 6
 
           livenessProbe:
             httpGet:
-              path: /health
+              path: /live
               port: http
             periodSeconds: 20
             failureThreshold: 3
@@ -1016,25 +1016,61 @@ A mesma abordagem pode ser utilizada para outros MCP Servers.
 
 ---
 
-## 27. Health, readiness e startup
+## 27. Liveness, readiness e startup
 
-O backend deve manter:
+O backend deve expor sinais distintos:
 
 ```text
-GET /health
+GET /live
+GET /ready
+GET /ready?agent_id=<agent-id>
 ```
 
-como endpoint mínimo para probes.
-
-Recomenda-se utilizar:
-
-- `startupProbe` para inicialização;
-- `readinessProbe` para admissão de tráfego;
-- `livenessProbe` para detectar processo não saudável.
-
-Uma aplicação não deve depender apenas de `livenessProbe`.
+`/live` verifica somente se o processo está ativo. `/ready` verifica se a inicialização terminou e se o perfil padrão do agente está disponível. O parâmetro `agent_id` consulta um perfil específico. Retorne HTTP 200 para o destino pronto e HTTP 503 nos demais casos. Configure `startupProbe` e `livenessProbe` em `/live`, e `readinessProbe` em `/ready`. Assim, o Agent Gateway e consumidores externos como o TIA distinguem saúde do processo da disponibilidade do agente.
 
 ---
+
+### 27.1. Migração de agentes existentes
+
+Agentes derivados de uma versão anterior não passam a responder readiness automaticamente. A atualização do Agent Gateway, por si só, não adiciona os endpoints ao serviço do agente.
+
+Para adaptar um backend existente:
+
+1. Atualize o código do serviço e implante uma nova imagem antes de alterar os probes Kubernetes.
+2. Porte do template o handler de startup que coleta os perfis carregados e define `app.state.ready_agent_ids` e `app.state.startup_complete`. Em seguida, exponha `GET /live` e `GET /ready?agent_id=<agent-id>`.
+3. Se a aplicação não usa `AgentProfileRegistry`, substitua a coleta de perfis por uma verificação equivalente do registry/configuração própria. A resposta padrão deve testar o perfil padrão do backend.
+4. Mantenha `GET /health` para diagnóstico. A readiness de referência verifica startup e perfil carregado; inclua bancos, MCP ou LLM somente quando forem dependências obrigatórias para atender.
+5. Atualize os manifests do agente: `startupProbe` e `livenessProbe` em `/live`; `readinessProbe` em `/ready`. Os manifests de referência já usam esses caminhos.
+6. Configure no Agent Gateway o `default_agent_id`; para perfis adicionais, liste-os em `agent_ids`.
+
+A estrutura necessária no backend derivado é:
+
+```python
+@app.on_event("startup")
+async def initialize_readiness():
+    profiles = agent_profiles.list_profiles()
+    app.state.ready_agent_ids = {profile.agent_id for profile in profiles}
+    app.state.startup_complete = bool(app.state.ready_agent_ids)
+
+@app.get("/live")
+async def live():
+    return {"status": "alive"}
+
+@app.get("/ready")
+async def readiness(agent_id: str | None = None):
+    ready_ids = getattr(app.state, "ready_agent_ids", set())
+    started = getattr(app.state, "startup_complete", False)
+    target = agent_id or agent_profiles.default_agent_id
+    ready = started and bool(target and target in ready_ids)
+    return JSONResponse(
+        status_code=200 if ready else 503,
+        content={"status": "ready" if ready else "not_ready", "agent_id": target},
+    )
+```
+
+O módulo precisa importar `JSONResponse`. No agente customizado, adapte `agent_profiles` à fonte que determina os perfis efetivamente carregados. A verificação de referência confirma startup e perfil; não testa dependências externas por padrão.
+
+A implementação de referência está em [`templates/agent_template_backend/app/main.py`](../../../templates/agent_template_backend/app/main.py). Não altere probes para `/ready` antes de implantar uma versão do agente que exponha essa rota; uma imagem antiga retornará `404` e permanecerá fora dos endpoints do Service.
 
 ## 28. Estado e escalabilidade
 

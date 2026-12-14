@@ -28,10 +28,17 @@ class BackendDefinition(BaseModel):
     a2a_headers_env: dict[str, str] = Field(default_factory=dict)
     a2a_poll_interval_seconds: float = Field(default=0.5, gt=0)
     health_path: str = "/health"
+    # Native agents default to /ready. A2A agents fall back to their Agent Card
+    # unless an explicit readiness endpoint is configured.
+    readiness_path: str | None = None
+    readiness_timeout_seconds: float = Field(default=3.0, gt=0)
     message_path: str = "/gateway/message"
     sse_message_path: str = "/gateway/message/sse"
     events_path_template: str = "/gateway/events/{session_id}"
     default_agent_id: str | None = None
+    # Additional profiles served by this backend. default_agent_id is included
+    # implicitly, so operators only need to list non-default profiles here.
+    agent_ids: list[str] = Field(default_factory=list)
     metadata: dict[str, Any] = Field(default_factory=dict)
 
     @property

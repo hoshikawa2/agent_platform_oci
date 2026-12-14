@@ -53,6 +53,34 @@ GET /ready
 GET /version
 ```
 
+`/health` mantém a visão diagnóstica, enquanto `/live` responde apenas se o processo
+está ativo. No backend, `/ready` verifica inicialização e presença do perfil pedido
+(ou do agente padrão). No Agent Gateway, `/ready` exige inicialização concluída e ao
+menos um backend apto; `/backends/{id}/readiness` informa se um destino específico
+pode receber tráfego. Probes são periódicos, limitados por timeout e expiram quando
+ficam obsoletos. Uma falha parcial não torna indisponíveis os demais backends.
+
+Quando o TIA chama o agente diretamente, consulta a prontidão do próprio backend.
+Quando chama o Agent Gateway, consulta a prontidão do gateway; para handoff a um
+destino determinado, consulta também o estado daquele backend. O gateway filtra
+destinos indisponíveis durante a decisão de roteamento.
+
+## 3.1. Alterações no `agent_template_backend`
+
+A implementação de referência acrescenta ao `app/main.py` um handler de startup que coleta os `agent_id` carregados pelo `AgentProfileRegistry` e marca `app.state.startup_complete`. Também expõe `GET /live` (processo ativo) e `GET /ready?agent_id=<id>` (startup concluído e perfil carregado, `200` quando pronto e `503` quando indisponível). O endpoint `/health` permanece para diagnóstico. A readiness do template não testa bancos, MCP ou LLM por padrão. O código está em [`templates/agent_template_backend/app/main.py`](../templates/agent_template_backend/app/main.py); as instruções para portar a mudança estão na especificação de uso do template.
+
+## 3.2. Adoção em agentes já implantados
+
+A readiness não aparece automaticamente em um agente derivado de versões anteriores. Para migrá-lo:
+
+1. Atualizar o serviço do agente com o handler de startup e os endpoints `GET /live` e `GET /ready` do template de referência. O endpoint deve verificar inicialização e perfil carregado; adaptar a leitura ao registry usado pelo agente.
+2. Manter `GET /health` para diagnóstico. Acrescentar verificações de dependências externas apenas se forem necessárias para aceitar tráfego.
+3. Implantar a imagem atualizada do agente.
+4. Só então alterar os probes do Kubernetes: `startupProbe` e `livenessProbe` para `/live`, `readinessProbe` para `/ready`.
+5. Atualizar o Agent Gateway e sua configuração de `default_agent_id`/`agent_ids`; validar com `/agents/{agent_id}/readiness`.
+
+O Agent Gateway não consegue tornar um backend antigo pronto se ele ainda não expuser a rota configurada. Trocar os probes antes de atualizar o serviço faz o Kubernetes receber `404` e manter o Pod fora do Service.
+
 # 4. SLOs
 
 | Componente | Latência | Disponibilidade |
@@ -164,3 +192,7 @@ Avaliar:
 - [ ] SLOs definidos.
 - [ ] Capacidade estimada.
 - [ ] Incident process definido.
+
+## Especificação relacionada
+
+[Timeouts e resiliência](SPEC-022-Timeouts-and-Resilience.md).

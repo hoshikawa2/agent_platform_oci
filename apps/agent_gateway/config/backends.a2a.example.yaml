@@ -23,5 +23,7 @@ backends:
     protocol: a2a
     a2a_version: "1.0"
     url: http://localhost:8000
+    # Sem endpoint próprio, o gateway usa o Agent Card como verificação de alcance.
+    # Configure readiness_path: /ready se o backend A2A oferecer readiness explícita.
     a2a_rpc_path: /a2a
     a2a_agent_card_path: /.well-known/agent-card.json

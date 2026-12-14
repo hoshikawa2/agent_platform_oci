@@ -184,3 +184,72 @@ tools:
     - devolução
     - devolucao
     - arrependimento
+
+  concluir_checkout:
+    description: Executa a compra como Saga após confirmação explícita.
+    mcp_server: retail
+    enabled: true
+    tool_type: action
+    requires: [cart_id, amount]
+    confirmation_required: true
+    args_schema:
+      cart_id: {type: string, label: o identificador do carrinho, description: Carrinho que será finalizado., user_prompt: Informe o identificador do carrinho.}
+      amount: {type: number, label: o valor da compra, description: Valor total a cobrar., user_prompt: Informe o valor total da compra.}
+      simulate_rejection: {type: boolean, label: simular rejeição final, description: Use true somente para demonstrar a compensação após falha., user_prompt: "Deseja simular uma falha na validação final?"}
+    selection_keywords: [finalizar compra, concluir checkout, processar compra]
+  reserve_inventory:
+    description: Reserva estoque para uma etapa interna da Saga.
+    mcp_server: retail
+    enabled: true
+    tool_type: action
+    requires: [cart_id, idempotency_key]
+    confirmation_required: true
+    args_schema:
+      cart_id: {type: string}
+      idempotency_key: {type: string}
+    selection_keywords: []
+  release_inventory:
+    description: Compensa a reserva de estoque de uma Saga.
+    mcp_server: retail
+    enabled: true
+    tool_type: internal
+    requires: [reservation_id, idempotency_key]
+    confirmation_required: false
+    args_schema:
+      reservation_id: {type: string}
+      idempotency_key: {type: string}
+    selection_keywords: []
+  charge_payment:
+    description: Cobra o pagamento como etapa interna da Saga.
+    mcp_server: retail
+    enabled: true
+    tool_type: action
+    requires: [cart_id, amount, idempotency_key]
+    confirmation_required: true
+    args_schema:
+      cart_id: {type: string}
+      amount: {type: number}
+      idempotency_key: {type: string}
+    selection_keywords: []
+  refund_payment:
+    description: Estorna cobrança como compensação da Saga.
+    mcp_server: retail
+    enabled: true
+    tool_type: internal
+    requires: [payment_id, idempotency_key]
+    confirmation_required: false
+    args_schema:
+      payment_id: {type: string}
+      idempotency_key: {type: string}
+    selection_keywords: []
+  validate_checkout:
+    description: Valida checkout; pode rejeitar para demonstrar rollback da Saga.
+    mcp_server: retail
+    enabled: true
+    tool_type: internal
+    requires: [cart_id]
+    confirmation_required: false
+    args_schema:
+      cart_id: {type: string}
+      simulate_rejection: {type: boolean}
+    selection_keywords: []

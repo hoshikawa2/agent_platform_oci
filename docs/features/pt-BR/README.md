@@ -20,3 +20,6 @@ Para implementar as features em conjunto num agente real, use também os capítu
 - [Replay Após Finalização](14_post_finalization_replay.md)
 - [Guardrails de Retrieval e Tools](15_retrieval_tool_guardrails.md)
 - [Planejamento Multi-Intent](16_multi_intent_planning.md)
+
+- [Saga transacional com compensação](17_transactional_saga.md)
+- [Timeouts, fallbacks e resiliência operacional](18_timeouts_and_resilience.md)

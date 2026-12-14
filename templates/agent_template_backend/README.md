@@ -266,6 +266,16 @@ OTEL_SERVICE_NAME=ai-agent-template
 
 ENABLE_ANALYTICS=false
 ANALYTICS_PROVIDERS=noop
+ANALYTICS_ASYNC_QUEUE_ENABLED=true
+ANALYTICS_QUEUE_CAPACITY=2000
+ANALYTICS_QUEUE_SHUTDOWN_TIMEOUT_SECONDS=3
+ANALYTICS_SINK_TIMEOUT_SECONDS=2
+ANALYTICS_SINK_MAX_ATTEMPTS=2
+ANALYTICS_RETRY_BASE_DELAY_SECONDS=0.1
+ANALYTICS_RETRY_MAX_DELAY_SECONDS=1
+ANALYTICS_CIRCUIT_FAILURE_THRESHOLD=5
+ANALYTICS_CIRCUIT_RESET_SECONDS=30
+ANALYTICS_FAIL_SILENT=true
 ENABLE_OCI_STREAMING=false
 OCI_STREAM_ENDPOINT=
 OCI_STREAM_OCID=
@@ -295,6 +305,10 @@ MCP_TOOL_TIMEOUT_SECONDS=30
 
 IDENTITY_CONFIG_PATH=./config/identity.yaml
 ```
+
+Analytics é enviado por uma fila local limitada para não bloquear o turno do agente. Quando ela lota, eventos comuns são descartados e o total aparece em `GET /health` junto com profundidade da fila, falhas de envio e estado dos circuit breakers. O shutdown tenta drenar a fila pelo período definido em `ANALYTICS_QUEUE_SHUTDOWN_TIMEOUT_SECONDS`.
+
+Essa fila é volátil e serve para telemetria operacional. Use uma outbox ou fila durável separada para evidência obrigatória de commit, falha e compensação transacional; não trate `accepted_total` como confirmação de persistência no destino.
 
 ### 4.1. Como raciocinar sobre o `.env`
 
@@ -4223,7 +4237,7 @@ Este template inclui o arquivo opcional `config/tool_policies.yaml`. Use `operat
 
 ## Workflows transacionais determinísticos
 
-Além da execução direta de MCP tools, uma operação transacional pode usar um workflow LangGraph determinístico após `clarification` e confirmação explícita. Configure `execution.mode: workflow` em `config/tool_policies.yaml`, mantenha as definições versionadas em `workflows/` e implemente as actions do domínio no projeto do agente. O runtime genérico está em `agent_framework.workflows`.
+Além da execução direta de MCP tools, uma operação transacional pode usar um workflow LangGraph determinístico após `clarification` e confirmação explícita. Configure `execution.mode: workflow` em `config/tool_policies.yaml`. Para transações distribuídas entre serviços, use `execution.mode: saga`, declare `saga.enabled: true` e ações compensatórias para cada passo com efeito colateral. Mantenha as definições versionadas em `workflows/` e implemente as actions do domínio no projeto do agente. O runtime genérico está em `agent_framework.workflows`.
 
 Consulte `libs/agent_framework/docs/TRANSACTIONAL_WORKFLOWS_PT.md` e o exemplo `workflows/devolucao_pedido.v1.yaml`.
 
@@ -4233,3 +4247,16 @@ O template também pode expor `/a2a`, com Tasks, consulta de status e streaming
 SSE, usando `ENABLE_A2A=true` e `A2A_TASK_MODE=true`. Consulte
 [A2A assíncrono](../../docs/A2A_ASSINCRONO.md) para ativação e integração ao Gateway.
 Os endpoints nativos permanecem disponíveis.
+
+## Saga transacional com compensação
+
+O runtime compartilhado do framework executa workflows determinísticos em modo Saga. A operação lógica continua exigindo confirmação explícita; o runtime então executa as etapas MCP configuradas e, se uma falhar, chama os serviços compensatórios em ordem inversa. Ative `ENABLE_TRANSACTIONAL_WORKFLOWS=true` e configure `WORKFLOWS_PATH=./workflows`. O fluxo de demonstração `checkout_saga` e as ferramentas `reserve_inventory`, `release_inventory`, `charge_payment`, `refund_payment` e `validate_checkout` estão incluídos neste template.
+
+Para selecionar a Saga em `config/tool_policies.yaml`, use `execution.mode: saga` e aponte para o workflow. Tools de compensação devem ser `internal`, não pedir confirmação e aceitar uma chave de idempotência. O servidor MCP de varejo incluído demonstra reserva, cobrança, estorno e liberação; ele mantém estado somente em memória. Em produção, implemente idempotência e estado duráveis nos serviços de negócio e configure persistência/checkpoint compatível com sua política operacional.
+
+Consulte [Workflows transacionais avançados](../../docs/developer/pt/13_workflows_transacionais_avancados.md) para o contrato, recuperação e limites operacionais.
+
+## Saga e resiliência operacional — guias de desenvolvimento
+
+- [Saga transacional](../../docs/features/pt-BR/17_transactional_saga.md)
+- [Timeouts e fallbacks](../../docs/features/pt-BR/18_timeouts_and_resilience.md)

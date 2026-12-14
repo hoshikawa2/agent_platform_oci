@@ -6,7 +6,7 @@ import time
 
 from fastapi import FastAPI, HTTPException, Request
 from fastapi.middleware.cors import CORSMiddleware
-from fastapi.responses import StreamingResponse
+from fastapi.responses import JSONResponse, StreamingResponse
 from pydantic import BaseModel
 
 from agent_framework.channels.base import ChannelResponse
@@ -87,12 +87,13 @@ async def observability_context_middleware(request: Request, call_next):
     try:
         response = await call_next(request)
         response.headers["x-request-id"] = request_id
-        await telemetry.event("http.request.completed", {
-            "method": request.method,
-            "path": request.url.path,
-            "status_code": response.status_code,
-            "duration_ms": int((time.time() - started) * 1000),
-        }, kind="http")
+        if request.url.path not in {"/live", "/ready"}:
+            await telemetry.event("http.request.completed", {
+                "method": request.method,
+                "path": request.url.path,
+                "status_code": response.status_code,
+                "duration_ms": int((time.time() - started) * 1000),
+            }, kind="http")
         return response
     except Exception as exc:
         await telemetry.event("http.request.failed", {
@@ -490,6 +491,41 @@ async def _process_gateway_message(req: GatewayRequest, emit_sse: bool = False, 
             await _emit_gateway_event(agent_session_id, "message.responded", rendered, emit_sse, progress)
             await _emit_gateway_event(agent_session_id, "flow.end", {"session_id": agent_session_id, "message_id": message_id}, emit_sse, progress)
             return rendered
+
+
+@app.on_event("startup")
+async def initialize_readiness() -> None:
+    """Publish readiness only after the agent registry is available."""
+    profiles = agent_profiles.list_profiles()
+    app.state.ready_agent_ids = {profile.agent_id for profile in profiles}
+    app.state.startup_complete = bool(app.state.ready_agent_ids)
+
+
+@app.get("/live")
+async def live():
+    """Liveness is process-only and must not depend on remote services."""
+    return {"status": "alive"}
+
+
+@app.get("/ready")
+async def readiness(agent_id: str | None = None):
+    """Expose service or agent-specific readiness to TIA and the platform."""
+    ready_agent_ids = getattr(app.state, "ready_agent_ids", set())
+    startup_complete = getattr(app.state, "startup_complete", False)
+    target_agent = agent_id or agent_profiles.default_agent_id
+    checks = {
+        "startup_complete": startup_complete,
+        "agent_loaded": bool(target_agent and target_agent in ready_agent_ids),
+    }
+    is_ready = all(checks.values())
+    return JSONResponse(
+        status_code=200 if is_ready else 503,
+        content={
+            "status": "ready" if is_ready else "not_ready",
+            "agent_id": target_agent,
+            "checks": checks,
+        },
+    )
 
 
 @app.get("/health")

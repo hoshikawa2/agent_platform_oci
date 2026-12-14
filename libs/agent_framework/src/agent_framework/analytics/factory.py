@@ -5,6 +5,7 @@ from typing import Any
 
 from .composite_publisher import CompositeAnalyticsPublisher
 from .publisher import AnalyticsPublisher, NoopAnalyticsPublisher
+from .queued_publisher import QueuedAnalyticsPublisher
 
 logger = logging.getLogger("agent_framework.analytics.factory")
 
@@ -60,7 +61,14 @@ def create_analytics_publisher(settings: Any | None = None) -> AnalyticsPublishe
                     getattr(settings, "GCP_PUBSUB_TOPIC_PATH", None)
                     or getattr(settings, "AGENT_PUBSUB_TOPIC", None)
                 )
-                publishers.append(PubSubAnalyticsPublisher(topic_path=topic))
+                provider_timeout = float(getattr(settings, "GCP_PUBSUB_TIMEOUT_SECONDS", 30.0) or 30.0)
+                sink_timeout = float(getattr(settings, "ANALYTICS_SINK_TIMEOUT_SECONDS", 2.0) or 2.0)
+                publishers.append(
+                    PubSubAnalyticsPublisher(
+                        topic_path=topic,
+                        timeout_seconds=min(provider_timeout, sink_timeout * 0.8),
+                    )
+                )
             elif provider in {"noop", "none"}:
                 publishers.append(NoopAnalyticsPublisher())
             else:
@@ -80,6 +88,24 @@ def create_analytics_publisher(settings: Any | None = None) -> AnalyticsPublishe
             langfuse_enabled,
         )
         return NoopAnalyticsPublisher()
-    if len(publishers) == 1:
-        return publishers[0]
-    return CompositeAnalyticsPublisher(publishers)
+    sink_timeout = float(getattr(settings, "ANALYTICS_SINK_TIMEOUT_SECONDS", 2.0) or 2.0)
+    max_attempts = int(getattr(settings, "ANALYTICS_SINK_MAX_ATTEMPTS", 2) or 2)
+    publisher: AnalyticsPublisher = CompositeAnalyticsPublisher(
+        publishers,
+        fail_silent=bool(getattr(settings, "ANALYTICS_FAIL_SILENT", True)),
+        sink_timeout_seconds=sink_timeout,
+        max_attempts=max_attempts,
+        retry_base_delay_seconds=float(getattr(settings, "ANALYTICS_RETRY_BASE_DELAY_SECONDS", 0.1) or 0.1),
+        retry_max_delay_seconds=float(getattr(settings, "ANALYTICS_RETRY_MAX_DELAY_SECONDS", 1.0) or 1.0),
+        circuit_breaker_failure_threshold=int(getattr(settings, "ANALYTICS_CIRCUIT_FAILURE_THRESHOLD", 5) or 5),
+        circuit_breaker_reset_seconds=float(getattr(settings, "ANALYTICS_CIRCUIT_RESET_SECONDS", 30.0) or 30.0),
+    )
+
+    if not bool(getattr(settings, "ANALYTICS_ASYNC_QUEUE_ENABLED", True)):
+        return publisher
+
+    return QueuedAnalyticsPublisher(
+        publisher,
+        capacity=int(getattr(settings, "ANALYTICS_QUEUE_CAPACITY", 2000) or 2000),
+        shutdown_timeout_seconds=float(getattr(settings, "ANALYTICS_QUEUE_SHUTDOWN_TIMEOUT_SECONDS", 3.0) or 3.0),
+    )

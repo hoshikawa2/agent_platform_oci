@@ -49,6 +49,9 @@ Se algo não está funcionando ou se deseja entender melhor funcionalidades da a
 
 
 
+- [Saga transacional com compensação — guia de implementação](docs/features/pt-BR/17_transactional_saga.md) · [SPEC-021](specs/SPEC-021-Transactional-Saga.md)
+- [Timeouts, fallbacks e resiliência operacional — guia de implementação](docs/features/pt-BR/18_timeouts_and_resilience.md) · [SPEC-022](specs/SPEC-022-Timeouts-and-Resilience.md)
+
 ## SPECs / SDDs da Agent Platform OCI
 
 A documentação da Agent Platform OCI está organizada em SPECs/SDDs numeradas, cada uma cobrindo uma área arquitetural, operacional ou de governança da plataforma. O objetivo é padronizar a construção, evolução, operação e certificação de agentes corporativos baseados no Agent Framework OCI.
@@ -134,6 +137,14 @@ Detalha o framework de avaliação e certificação, incluindo arquitetura de av
 ### [SPEC-020 — Operational Readiness and SRE Model](specs/SPEC-020-Operational-Readiness-and-SRE-Model.md)
 
 Define o modelo de readiness operacional e SRE da plataforma, incluindo componentes operados, health checks, readiness, SLOs, métricas, dashboards, alertas, runbooks, gestão de incidentes, capacidade e checklist de produção.
+
+### [SPEC-021 — Saga Transacional](specs/SPEC-021-Transactional-Saga.md)
+
+Define execução Saga confirmada, etapas versionadas, compensação inversa, evidências e limites de consistência em produção.
+
+### [SPEC-022 — Timeouts e Resiliência Operacional](specs/SPEC-022-Timeouts-and-Resilience.md)
+
+Define timeouts implementados de clientes/handler, fila de telemetria, retries e circuit breaker por sink, fallback de sequência e limites atuais de resiliência de bancos.
 
 ### [IMPORTANTE: Disclaimer Auth and Security](specs/Disclaimer%20Auth%20and%20Security_PT.md)
 
@@ -4990,12 +5001,28 @@ tool_policies:
 | `pre_validation.enabled` | Executa uma consulta de elegibilidade antes da confirmação/ação. |
 | `pre_validation.tool` | Tool read-only que valida a operação efetiva; deve existir em `tools.yaml`. |
 | `pre_validation.fail_open` | Em `false`, indisponibilidade ou reprovação bloqueia a ação; recomendado para operações sensíveis. |
-| `execution.mode` | `direct_tool` (padrão) chama MCP; `workflow` entrega ao workflow declarativo; `agent` delega ao agente. |
+| `execution.mode` | `direct_tool` (padrão) chama MCP; `workflow` delega ao workflow declarativo; `saga` executa workflow confirmado e compensa etapas concluídas em ordem inversa em caso de falha; `agent` delega ao agente. |
 | `execution.workflow` / `version` | Nome em `workflows/` e versão resolvida (`active` ou explícita). |
+
+
+## Saga transacional com compensação
+
+**Referências para desenvolvimento:** [Saga transacional com compensação](docs/features/pt-BR/17_transactional_saga.md) · [SPEC-021](specs/SPEC-021-Transactional-Saga.md) · [Timeouts, fallbacks e resiliência operacional](docs/features/pt-BR/18_timeouts_and_resilience.md).
+
+O runtime compartilhado do framework executa workflows determinísticos em modo Saga. A operação lógica continua exigindo confirmação explícita; o runtime então executa as etapas MCP configuradas e, se uma falhar, chama os serviços compensatórios em ordem inversa. Ative `ENABLE_TRANSACTIONAL_WORKFLOWS=true` e configure `WORKFLOWS_PATH=./workflows`. O fluxo de demonstração `checkout_saga` e as ferramentas `reserve_inventory`, `release_inventory`, `charge_payment`, `refund_payment` e `validate_checkout` estão incluídos neste template.
+
+Para selecionar a Saga em `config/tool_policies.yaml`, use `execution.mode: saga` e aponte para o workflow. Tools de compensação devem ser `internal`, não pedir confirmação e aceitar uma chave de idempotência. O servidor MCP de varejo incluído demonstra reserva, cobrança, estorno e liberação; ele mantém estado somente em memória. Em produção, implemente idempotência e estado duráveis nos serviços de negócio e configure persistência/checkpoint compatível com sua política operacional.
+
+Consulte [Workflows transacionais avançados](docs/developer/pt/13_workflows_transacionais_avancados.md) para o contrato, recuperação e limites operacionais.
 
 Não duplique `requires` em Python. Declare tipo, descrição e valores esperados, quando aplicável, no `args_schema` de `tools.yaml`: esses metadados alimentam o extrator transacional único, que recebe a fala atual, valores conhecidos e contexto conversacional delimitado da própria transação, além das perguntas de coleta. “Valor” é insuficiente; prefira “valor monetário da cobrança contestada, em reais”.
 
 O MCP também pode declarar `requires_rag`, `requires_llm_composition` ou resposta `direct` com política de apresentação registrada. `direct` deve ser explícito: existir payload MCP não significa que ele já seja uma resposta adequada ao cliente.
+
+
+## Timeouts e resiliência operacional
+
+O framework oferece timeouts do handler A2A e de clientes, timeout/retry/circuit breaker por sink de analytics, fila assíncrona limitada e timeouts da sequência Redis/MongoDB. Consulte o [guia de desenvolvimento](docs/features/pt-BR/18_timeouts_and_resilience.md) e a [SPEC-022](specs/SPEC-022-Timeouts-and-Resilience.md) para defaults, fallbacks, troubleshooting e injeção de falhas. O código atual não implementa timeout de conexão específico do KBDB nem deadline universal de workflow; reconcilie efeitos de escrita incertos antes de repetir uma Saga.
 
 ### 11.4. Cache do MCP
 
@@ -9128,6 +9155,61 @@ from agent_framework.global_supervisor import (
 
 Isso significa que o gateway não está criando um mecanismo paralelo de roteamento. Ele está usando uma camada própria do framework para governar múltiplos backends.
 
+### 28.3.1. Readiness do agente e do gateway
+
+O framework expõe readiness em dois níveis. Cada backend nativo de agente oferece `GET /ready` e aceita `agent_id` para verificar se um perfil está carregado. O Agent Gateway oferece `GET /ready` para o estado agregado, `GET /backends/readiness` para consultar a situação dos backends e `GET /backends/{backend_id}/readiness?agent_id={agent_id}` para verificar um perfil específico pelo backend conhecido.
+
+O gateway continua atendendo enquanto pelo menos um backend configurado estiver pronto e encaminha mensagens somente para backends prontos. Para direcionar uma mensagem a um agente específico, o TIA pode informar apenas `agent_id`; o gateway resolve internamente a qual backend ele pertence. `backend_id` continua disponível como override explícito.
+
+`backend_id` identifica um serviço de backend registrado no gateway; `agent_id` identifica um perfil carregado pelo runtime de agentes desse serviço. São níveis diferentes e não precisam ter o mesmo valor. Um backend pode hospedar vários perfis, enquanto `default_agent_id` registra apenas o perfil padrão. Por exemplo:
+
+| `backend_id` | `default_agent_id` |
+|---|---|
+| `contas` | `telecom_contas` |
+| `ofertas` | `telecom_ofertas` |
+| `suporte` | `telecom_suporte` |
+
+O registry resolve `agent_id` para backend internamente: `default_agent_id` registra o perfil padrão e `agent_ids`, opcionalmente, lista outros perfis hospedados pelo backend. O TIA não precisa enviar o identificador interno do backend. Se o mesmo `agent_id` estiver registrado em mais de um backend, o gateway rejeita o mapeamento ambíguo.
+
+
+```bash
+# Readiness de um agente lógico; o gateway resolve backend_id internamente
+curl -i 'http://agent-gateway:8010/agents/<agent_id>/readiness'
+
+# Encaminhar mensagem a um agente sem expor backend_id
+curl -X POST http://agent-gateway:8010/gateway/message \
+  -H 'content-type: application/json' \
+  -d '{"channel":"web","agent_id":"<agent_id>","payload":{"text":"Olá","session_id":"s1"}}'
+```
+
+O gateway também expõe `GET /agents` e `GET /agents/{agent_id}/readiness`; essas rotas não exigem `backend_id`. Registre perfis não padrão na entrada do backend:
+
+```yaml
+backends:
+  pov_service:
+    url: http://agent-pov:8000
+    default_agent_id: pov
+    agent_ids: [pov_vendas, pov_suporte]
+```
+
+Quando o TIA chama o agente diretamente, consulta o endpoint do próprio agente: `GET /ready?agent_id=<agent_id>`. Consulte o [README do Agent Gateway](apps/agent_gateway/README.md) e a [SPEC-003](specs/SPEC-003-Agent-Gateway.md) para configuração e detalhes das respostas.
+
+### 28.3.2. Checklist de implantação do readiness
+
+1. Implante o backend do agente atualizado. Confirme que `GET /live` e `GET /ready` respondem; `GET /ready?agent_id=<agent_id>` verifica um perfil específico.
+2. Em `config/backends.yaml` do Agent Gateway, configure a URL alcançável de cada backend, seu `default_agent_id` e liste perfis adicionais em `agent_ids`. `readiness_path` assume `/ready`; declare-o se o backend usar outro caminho. `readiness_timeout_seconds` assume `3.0` segundos e pode ser aumentado por backend.
+3. O monitor do gateway inicia junto com a aplicação. Os defaults são `BACKEND_READINESS_INTERVAL_SECONDS=5` e `BACKEND_READINESS_MAX_STALENESS_SECONDS=15`; configure essas variáveis de ambiente somente se o ambiente precisar de outros valores.
+4. Aplique os manifests Kubernetes com `startupProbe` e `livenessProbe` em `/live`, e `readinessProbe` em `/ready`. Atualize os manifests próprios da mesma forma.
+5. Configure o TIA para consultar o readiness do agente diretamente ou pelos endpoints do gateway. Pelo gateway, use `agent_id` para consultar ou direcionar a um perfil específico; o `backend_id` é resolvido internamente e pode ser enviado apenas como override. Se a autenticação do gateway estiver habilitada, autorize o TIA nas rotas `/agents/...`; elas não são públicas por padrão.
+
+O gateway resolve agentes a partir de `default_agent_id` e `agent_ids`; as URLs dos backends ainda precisam estar configuradas no registry, pois não há descoberta dinâmica de serviços. Garanta conectividade de rede do gateway para cada backend e do TIA para o endpoint escolhido. Para backends A2A sem `readiness_path`, o Agent Card é usado como fallback de alcance, não como garantia de readiness de um agente específico.
+
+### 28.3.3. Migração de agente criado antes do readiness
+
+Um agente existente não ganha readiness apenas com a atualização do Agent Gateway ou dos probes Kubernetes. Primeiro implante uma imagem do agente que exponha `/live` e `/ready`. Em um backend customizado, porte a inicialização e os handlers do [`agent_template_backend/app/main.py`](templates/agent_template_backend/app/main.py): marque a inicialização como concluída depois de carregar os IDs dos perfis; faça `/live` verificar somente o processo; e faça `/ready?agent_id=...` retornar `200` somente quando a inicialização terminou e o perfil pedido está carregado (`503` nos demais casos). Mantenha `/health` para diagnóstico. Se o backend usa outro mecanismo de carga de perfis, adapte a verificação ao registry próprio.
+
+Depois atualize os probes Kubernetes do backend: `startupProbe` e `livenessProbe` usam `/live`; `readinessProbe` usa `/ready`. Implante o backend antes de aplicar esses probes; caso contrário, a imagem antiga responde `404` e o Pod não entra em serviço. Acrescente verificações de dependências externas somente quando o agente precisar delas para aceitar tráfego.
+
 ### 28.4. O que não pertence ao Agent Gateway
 
 O Gateway não deve implementar regras específicas como:
@@ -11890,6 +11972,8 @@ Os manuais `01` a `16` acima organizam os assuntos por área de desenvolvimento.
 14. [Replay Após Finalização](docs/features/pt-BR/14_post_finalization_replay.md)
 15. [Guardrails de Retrieval e Tools](docs/features/pt-BR/15_retrieval_tool_guardrails.md)
 16. [Planejamento Multi-Intent e Pending Topics](docs/features/pt-BR/16_multi_intent_planning.md)
+17. [Saga transacional com compensação](docs/features/pt-BR/17_transactional_saga.md)
+18. [Timeouts, fallbacks e resiliência operacional](docs/features/pt-BR/18_timeouts_and_resilience.md)
 
 O [índice de features em português](docs/features/pt-BR/README.md) deve ser atualizado sempre que um novo guia for adicionado.
 

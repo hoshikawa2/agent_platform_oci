@@ -662,7 +662,7 @@ spec:
 
           readinessProbe:
             httpGet:
-              path: /health
+              path: /ready
               port: http
             initialDelaySeconds: 15
             periodSeconds: 10
@@ -671,7 +671,7 @@ spec:
 
           livenessProbe:
             httpGet:
-              path: /health
+              path: /live
               port: http
             initialDelaySeconds: 30
             periodSeconds: 20
@@ -680,7 +680,7 @@ spec:
 
           startupProbe:
             httpGet:
-              path: /health
+              path: /live
               port: http
             periodSeconds: 5
             failureThreshold: 24
@@ -817,31 +817,21 @@ kubectl -n agent-platform rollout status deployment/backoffice
 
 ---
 
-## 15. Health check
+## 15. Liveness and readiness
 
 Every agent project deployed to OKE should provide:
 
 ```http
-GET /health
+GET /live
+GET /ready
+GET /ready?agent_id=<agent-id>
 ```
 
-returning:
-
-```text
-200 OK
-```
-
-while the application is ready to receive requests.
-
-This endpoint is used by:
-
-```text
-startupProbe
-readinessProbe
-livenessProbe
-```
+`/live` reports whether the process is alive. `/ready` returns HTTP 200 only after initialization and when the default agent profile can receive traffic; the `agent_id` query checks a specific profile. An unavailable or uninitialized target returns HTTP 503. Configure `startupProbe` and `livenessProbe` against `/live`, and `readinessProbe` against `/ready`. The Agent Gateway uses these backend signals to decide which agents can receive routed traffic.
 
 ---
+
+> **Existing agents:** deploy agent code that exposes `/live` and `/ready` before changing Kubernetes probes. See “Migrating existing agents” in the [agent_template_backend specification](../en/agent_template_backend_specification_en.md). Earlier images do not serve these routes.
 
 ## 16. Persistence and multiple replicas
 

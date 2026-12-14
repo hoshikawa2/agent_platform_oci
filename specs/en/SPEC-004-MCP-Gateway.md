@@ -229,3 +229,7 @@ execution:
 ## Policy mínima of Operations
 
 before forward a tool, The runtime must apply a Policy Optional of the backend em `config/tool_policies.yaml`. Os tipos canônicos are `read_only` and `transactional`; esta última can exigir confirmação booleana explícita and fields required. A ausência of the file No is Error and preserva os fields legados of `tools.yaml`. A Policy conversational No substitui Authentication, Authorization, idempotência nem atomicidade no MCP Server.
+
+## Related specification
+
+[Transactional Saga](SPEC-021-Transactional-Saga.md).

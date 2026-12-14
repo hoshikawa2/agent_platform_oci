@@ -236,6 +236,17 @@ def get_observer() -> AgentObserver:
     return _GLOBAL_OBSERVER
 
 
+async def shutdown(timeout_seconds: float | None = None) -> bool:
+    """Drain and release the process-wide observer publisher, when supported."""
+    global _GLOBAL_OBSERVER
+    with _LOCK:
+        observer = _GLOBAL_OBSERVER
+        _GLOBAL_OBSERVER = None
+    if observer is None:
+        return True
+    return await observer.shutdown(timeout_seconds=timeout_seconds)
+
+
 async def aevent(
     name: str,
     *,

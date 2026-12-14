@@ -24,5 +24,7 @@ The English-language specifications are listed below. File names and technical i
 | [SPEC-018-Security-and-Identity-Model.md](SPEC-018-Security-and-Identity-Model.md) | SPEC-018 — Security and Identity Model |
 | [SPEC-019-Evaluation-and-Certification-Framework.md](SPEC-019-Evaluation-and-Certification-Framework.md) | SPEC-019 — Evaluation and Certification Framework |
 | [SPEC-020-Operational-Readiness-and-SRE-Model.md](SPEC-020-Operational-Readiness-and-SRE-Model.md) | SPEC-020 — Operational Readiness and SRE Model |
+| [SPEC-021-Transactional-Saga.md](SPEC-021-Transactional-Saga.md) | SPEC-021 — Transactional Saga |
+| [SPEC-022-Timeouts-and-Resilience.md](SPEC-022-Timeouts-and-Resilience.md) | SPEC-022 — Timeouts and Operational Resilience |
 
 [Portuguese specifications](../README.md) · [Developer guide](../../README.md)

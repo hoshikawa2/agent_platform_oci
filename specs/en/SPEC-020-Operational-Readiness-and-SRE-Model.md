@@ -164,3 +164,7 @@ Assess:
 - [ ] Defined SLOs.
 - [ ] Estimated capacity.
 - [ ] Incident process definido.
+
+## Related specification
+
+[Timeouts and resilience](SPEC-022-Timeouts-and-Resilience.md).

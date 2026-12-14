@@ -257,6 +257,22 @@ O script:
 
 ---
 
+## Readiness probes e migração de agentes existentes
+
+A versão atual dos manifests separa liveness de readiness:
+
+| Deployment | `startupProbe` | `readinessProbe` | `livenessProbe` |
+|---|---|---|---|
+| `03-agent-template-backend.yaml` | `/live` | `/ready` | `/live` |
+| `04-agent-gateway.yaml` | `/live` | `/ready` | `/live` |
+| `load-test/k8s/agent-backend.yaml` | `/live` | `/ready` | `/live` |
+
+O ConfigMap de OKE também define a sondagem do gateway (`5` segundos), a validade máxima do resultado (`15` segundos), o caminho `/ready` e timeout de probe de `3` segundos. Esses valores são configuráveis; os defaults do código são os mesmos.
+
+Para um agente criado antes dessa feature, atualizar apenas o Deployment não basta: a imagem antiga não implementa `/live` nem `/ready`. Porte o handler de startup e as rotas de readiness do `agent_template_backend`, adapte a leitura ao registry do agente e publique uma imagem nova. Depois aplique os probes mostrados acima. Se os probes apontarem para `/ready` antes da atualização da imagem, o endpoint antigo retorna `404` e Kubernetes não adiciona o Pod aos endpoints do Service.
+
+O código de deploy (`deploy_oke.sh`) não precisa de um passo especial; ele aplica os manifests. Garanta que o build use a imagem nova e que o rollout atualize os Pods. Mantenha `/health` disponível para diagnóstico.
+
 ## 6. Verificar status
 
 ```bash
@@ -289,6 +305,8 @@ Health do backend interno:
 ```bash
 kubectl -n agent-platform port-forward svc/agent-template-backend 8000:8000
 curl http://localhost:8000/health
+curl -i http://localhost:8000/live
+curl -i http://localhost:8000/ready
 ```
 
 Health do Agent Gateway:
@@ -296,6 +314,9 @@ Health do Agent Gateway:
 ```bash
 kubectl -n agent-platform port-forward svc/agent-gateway 8010:8010
 curl http://localhost:8010/health
+curl -i http://localhost:8010/live
+curl -i http://localhost:8010/ready
+curl -i http://localhost:8010/agents/telecom_contas/readiness
 ```
 
 Envio de mensagem pelo Agent Gateway:

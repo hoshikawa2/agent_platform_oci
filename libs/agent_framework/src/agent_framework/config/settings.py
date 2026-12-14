@@ -167,6 +167,16 @@ class Settings(BaseSettings):
 
     ENABLE_ANALYTICS: bool = False
     ANALYTICS_PROVIDERS: str = 'oci_streaming'
+    # Analytics are best-effort by default and must not hold up an agent turn.
+    ANALYTICS_ASYNC_QUEUE_ENABLED: bool = True
+    ANALYTICS_QUEUE_CAPACITY: int = 2000
+    ANALYTICS_QUEUE_SHUTDOWN_TIMEOUT_SECONDS: float = 3.0
+    ANALYTICS_SINK_TIMEOUT_SECONDS: float = 2.0
+    ANALYTICS_SINK_MAX_ATTEMPTS: int = 2
+    ANALYTICS_RETRY_BASE_DELAY_SECONDS: float = 0.1
+    ANALYTICS_RETRY_MAX_DELAY_SECONDS: float = 1.0
+    ANALYTICS_CIRCUIT_FAILURE_THRESHOLD: int = 5
+    ANALYTICS_CIRCUIT_RESET_SECONDS: float = 30.0
     # Framework compatibility registry is loaded by default so legacy agents can
     # adopt a newer framework without changing their observability/guardrail behavior.
     OBSERVABILITY_DEFAULT_MAPPING_ENABLED: bool = True
@@ -193,8 +203,17 @@ class Settings(BaseSettings):
     PUBSUB_SEQUENCE_MONGODB_URI: str | None = None
     PUBSUB_SEQUENCE_MONGODB_DATABASE: str | None = None
     PUBSUB_SEQUENCE_MONGODB_COLLECTION: str = 'observer_sequences'
+    PUBSUB_SEQUENCE_MONGODB_CONNECT_TIMEOUT_MS: int = 2000
+    PUBSUB_SEQUENCE_MONGODB_SERVER_SELECTION_TIMEOUT_MS: int = 3000
+    PUBSUB_SEQUENCE_MONGODB_SOCKET_TIMEOUT_MS: int = 3000
+    PUBSUB_SEQUENCE_MONGODB_WAIT_QUEUE_TIMEOUT_MS: int = 500
+    PUBSUB_SEQUENCE_MONGODB_MAX_POOL_SIZE: int = 10
+    PUBSUB_SEQUENCE_REDIS_CONNECT_TIMEOUT_SECONDS: float = 1.0
+    PUBSUB_SEQUENCE_REDIS_SOCKET_TIMEOUT_SECONDS: float = 1.0
+    PUBSUB_SEQUENCE_REDIS_MAX_CONNECTIONS: int = 10
     PUBSUB_SEQUENCE_TTL_SECONDS: int = 86400
-    PUBSUB_SEQUENCE_MEMORY_FALLBACK: bool = True
+    # Keep false for multi-replica deployments: process-local sequences are not global.
+    PUBSUB_SEQUENCE_MEMORY_FALLBACK: bool = False
     PUBSUB_SEQUENCE_KEY_PREFIX: str = 'observer:sequence'
 
     ANALYTICS_FAIL_SILENT: bool = True

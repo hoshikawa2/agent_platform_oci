@@ -734,3 +734,7 @@ Os arquivos abaixo foram consolidados neste manual:
 ### Regra de manutenção
 
 Novas correções ou evoluções deste tema devem atualizar este documento consolidado. Release notes podem continuar existindo como histórico, mas não devem ser necessárias para compreender ou implementar a funcionalidade.
+
+### Timeouts, fallbacks e resiliência operacional
+
+[Guia de implementação e teste](../../features/pt-BR/18_timeouts_and_resilience.md) · [SPEC](../../../specs/SPEC-022-Timeouts-and-Resilience.md).

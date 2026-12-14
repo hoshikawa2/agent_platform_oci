@@ -3,6 +3,10 @@ from __future__ import annotations
 from typing import Any
 
 from mcp.server.fastmcp import FastMCP
+try:  # supports both direct execution and package imports
+    from . import saga_services
+except ImportError:  # pragma: no cover
+    import saga_services
 
 mcp = FastMCP("retail_mcp_server")
 
@@ -60,6 +64,36 @@ def solicitar_devolucao(order_id: str | None = None, reason: str | None = None) 
         "reason": reason or "Não informado",
         "status": "ABERTA",
     }
+
+
+@mcp.tool()
+def reserve_inventory(cart_id: str, idempotency_key: str) -> dict[str, Any]:
+    """Reserves checkout inventory idempotently."""
+    return saga_services.reserve_inventory(cart_id, idempotency_key)
+
+
+@mcp.tool()
+def release_inventory(reservation_id: str, idempotency_key: str) -> dict[str, Any]:
+    """Releases a prior inventory reservation as Saga compensation."""
+    return saga_services.release_inventory(reservation_id, idempotency_key)
+
+
+@mcp.tool()
+def charge_payment(cart_id: str, amount: float, idempotency_key: str) -> dict[str, Any]:
+    """Charges checkout payment idempotently."""
+    return saga_services.charge_payment(cart_id, amount, idempotency_key)
+
+
+@mcp.tool()
+def refund_payment(payment_id: str, idempotency_key: str) -> dict[str, Any]:
+    """Refunds a prior payment as Saga compensation."""
+    return saga_services.refund_payment(payment_id, idempotency_key)
+
+
+@mcp.tool()
+def validate_checkout(cart_id: str, simulate_rejection: bool = False) -> dict[str, Any]:
+    """Performs final checkout validation; rejection is useful for Saga demos."""
+    return saga_services.validate_checkout(cart_id, simulate_rejection)
 
 
 if __name__ == "__main__":

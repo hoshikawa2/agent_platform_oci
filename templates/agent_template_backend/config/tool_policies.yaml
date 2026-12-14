@@ -34,3 +34,32 @@ tool_policies:
 #  cancelar_servico:
 #    operation_type: transactional
 #    require_confirmation: true
+
+  concluir_checkout:
+    operation_type: transactional
+    require_confirmation: true
+    requires: [cart_id, amount]
+    execution:
+      mode: saga
+      workflow: checkout_saga
+      version: active
+  reserve_inventory:
+    operation_type: transactional
+    require_confirmation: true
+    requires: [cart_id, idempotency_key]
+  release_inventory:
+    operation_type: internal
+    require_confirmation: false
+    requires: [reservation_id, idempotency_key]
+  charge_payment:
+    operation_type: transactional
+    require_confirmation: true
+    requires: [cart_id, amount, idempotency_key]
+  refund_payment:
+    operation_type: internal
+    require_confirmation: false
+    requires: [payment_id, idempotency_key]
+  validate_checkout:
+    operation_type: internal
+    require_confirmation: false
+    requires: [cart_id]

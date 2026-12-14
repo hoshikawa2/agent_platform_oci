@@ -21,6 +21,9 @@ Consolidated bilingual guide for the framework's main horizontal capabilities. E
 | 13 | [Estados Transacionais Dinâmicos / Dynamic Transaction States](13_dynamic_transaction_states.md) |
 | 14 | [Replay Após Finalização / Post Finalization Replay](14_post_finalization_replay.md) |
 | 15 | [Guardrails de Retrieval e Tools / Retrieval / Tool Guardrails](15_retrieval_tool_guardrails.md) |
+| 16 | Planejamento Multi-Intent / Multi-Intent Planning ([PT](pt-BR/16_multi_intent_planning.md) · [EN](en/16_multi_intent_planning.md)) |
+| 17 | [Saga Transacional / Transactional Saga](17_transactional_saga.md) |
+| 18 | [Timeouts e Resiliência / Timeouts and Resilience](18_timeouts_and_resilience.md) |
 
 ## Mapa conceitual / Conceptual map
 
@@ -41,7 +44,8 @@ LLM
 │   ├── Pause / Resume
 │   ├── Dynamic Transaction States
 │   ├── Durable Idempotency
-│   └── Workflow Error Recovery
+│   ├── Workflow Error Recovery
+│   └── Transactional Saga
 │
 ├── Response
 │   └── Domain Requested LLM Composition
@@ -52,7 +56,8 @@ LLM
 │
 └── Platform
     ├── Authentication
-    └── Offline Workflow Regression
+    ├── Offline Workflow Regression
+    └── Timeouts and Operational Resilience
 ```
 
 ## Princípio de arquitetura / Architecture principle

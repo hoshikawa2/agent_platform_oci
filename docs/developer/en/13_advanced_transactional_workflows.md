@@ -67,6 +67,10 @@ Store definitions under `workflows/<name>.vN.yaml` and maintain a valid active d
 
 Agent actions use `@workflow_action("name")`, matching `node.action`, and implement `(params: dict, state: dict) -> dict`. Import the action module during startup so decorators register. Return serializable data only—never an HTTP client, connection, exception, or coroutine. Complete executable YAML and Python are available in the matching [Portuguese chapter](../pt/13_workflows_transacionais_avancados.md).
 
+### Saga and built-in MCP actions
+
+For a transaction across independent services, set `saga.enabled: true`, choose `execution.mode: saga`, mark write steps with `side_effect: true`, and declare a compensation for each. On failure, the runtime invokes compensations for completed steps in reverse order. The built-in `mcp_tool` action calls tools already registered in MCP using a static `tool_name` and workflow paths under `arguments`; no Python wrapper is required for each MCP call. Compensation tools are MCP tools too, configured as `internal`, without user confirmation, and with service-side idempotency. The runnable `checkout_saga` example is in each template's `workflows/` directory; demo services are in the retail MCP server. See [the framework Saga guide](../../../libs/agent_framework/docs/TRANSACTIONAL_WORKFLOWS_EN.md).
+
 ### Organization of `app/workflow_actions/`
 
 In the template, domain-specific actions live in `app/workflow_actions/`. The distributed example uses:
@@ -119,3 +123,7 @@ When a user abandons a transaction, clear pending call, collected arguments, con
 - new version: in-flight runs retain their version; `active` applies to new runs.
 
 Test invalid graphs, valid/invalid paths, retry, pause/resume, unmatched answers, intent shift, duplicates, idempotency-provider failure, and post-finalization replay. Run `pytest -q tests/test_advanced_developer_documentation.py`.
+
+### Transactional Saga with compensation
+
+[Implementation and testing guide](../../features/en/17_transactional_saga.md) · [SPEC](../../../specs/en/SPEC-021-Transactional-Saga.md).

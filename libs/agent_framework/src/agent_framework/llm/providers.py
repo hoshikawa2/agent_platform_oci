@@ -187,7 +187,7 @@ def _validate_openai_base_url(base_url: str | None, *, provider: str) -> str:
             "Para OpenAI-compatible, use o endpoint terminando com /openai/v1."
         )
     cleaned = cleaned.rstrip('/')
-    if '/api.openai.com/v1' not in cleaned:
+    if '/openai/v1' not in cleaned:
         raise RuntimeError(
             f"Endpoint inválido para LLM_PROVIDER={provider}: {cleaned}. "
             "OCI_GENAI_BASE_URL precisa conter/terminar com /openai/v1."

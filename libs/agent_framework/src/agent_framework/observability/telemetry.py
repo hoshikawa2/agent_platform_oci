@@ -335,7 +335,13 @@ class Telemetry:
         # so the framework can support v4 while preserving legacy fallbacks.
         self._langfuse_propagate_attributes = None
         self.enabled = bool(getattr(settings, "ENABLE_LANGFUSE", False))
-        self.event_bus = TelemetryEventBus()
+        self.event_bus = TelemetryEventBus(
+            queue_handlers=bool(getattr(settings, "ANALYTICS_ASYNC_QUEUE_ENABLED", True)),
+            queue_capacity=int(getattr(settings, "ANALYTICS_QUEUE_CAPACITY", 2000) or 2000),
+            shutdown_timeout_seconds=float(getattr(settings, "ANALYTICS_QUEUE_SHUTDOWN_TIMEOUT_SECONDS", 3.0) or 3.0),
+            sink_timeout_seconds=float(getattr(settings, "ANALYTICS_SINK_TIMEOUT_SECONDS", 2.0) or 2.0),
+            sink_max_attempts=int(getattr(settings, "ANALYTICS_SINK_MAX_ATTEMPTS", 2) or 2),
+        )
         self.otel = OpenTelemetryProvider(settings)
         if getattr(settings, "ENABLE_OCI_STREAMING", False):
             try:
@@ -771,6 +777,21 @@ class Telemetry:
                 self.langfuse.shutdown(); logger.info("Langfuse shutdown executado"); return
             self.flush()
         except Exception: logger.exception("Falha no Langfuse shutdown")
+
+    async def shutdown_async(self, timeout_seconds: float | None = None):
+        """Drain queued event-bus exporters, then flush the Langfuse client."""
+        timeout = timeout_seconds
+        if timeout is None:
+            timeout = float(getattr(self.settings, "ANALYTICS_QUEUE_SHUTDOWN_TIMEOUT_SECONDS", 3.0) or 3.0)
+        drained = await self.event_bus.shutdown(timeout_seconds=timeout)
+        self.shutdown()
+        return drained
+
+    def health(self) -> dict[str, Any]:
+        return {
+            "langfuse_enabled": self.is_enabled(),
+            "event_bus": self.event_bus.health(),
+        }
 
     def _start_observation(self, **kwargs):
         if not self.is_enabled(): return None

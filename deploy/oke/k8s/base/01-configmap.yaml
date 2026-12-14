@@ -39,6 +39,8 @@ data:
   IDENTITY_CONFIG_PATH: "./config/identity.yaml"
   MCP_PARAMETER_MAPPING_PATH: "./config/mcp_parameter_mapping.yaml"
   BACKENDS_CONFIG_PATH: "/app/config/backends.yaml"
+  BACKEND_READINESS_INTERVAL_SECONDS: "5"
+  BACKEND_READINESS_MAX_STALENESS_SECONDS: "15"
   CHANNEL_GATEWAY_RUNTIME_MODE: "proxy"
   DEFAULT_AGENT_BACKEND_URL: "http://agent-template-backend.agent-platform.svc.cluster.local:8000"
 ---
@@ -61,6 +63,8 @@ data:
           - Minha conta veio alta
         priority: 10
         default_agent_id: telecom_contas
+        readiness_path: /ready
+        readiness_timeout_seconds: 3.0
 ---
 apiVersion: v1
 kind: ConfigMap

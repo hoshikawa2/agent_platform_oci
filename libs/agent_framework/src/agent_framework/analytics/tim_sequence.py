@@ -1,6 +1,7 @@
 from __future__ import annotations
 
 import asyncio
+import atexit
 import logging
 import os
 import threading
@@ -10,11 +11,13 @@ from typing import Any, Literal
 
 logger = logging.getLogger("agent_framework.analytics.tim_sequence")
 
-# In-process fallback. This is not cross-process/global, but keeps telemetry alive
-# when the configured shared sequence backend is unavailable, matching the
-# framework principle that observability must not break business execution.
+# In-process fallback is opt-in only. It is not global across replicas and can
+# produce duplicate sequence values, so use it only for local/single-process use.
 _memory_lock = threading.Lock()
 _memory_counters: dict[str, int] = defaultdict(int)
+_mongo_clients_lock = threading.Lock()
+_mongo_clients: dict[str, Any] = {}
+_redis_clients: dict[str, Any] = {}
 
 SequenceProvider = Literal["auto", "redis", "mongodb", "mongo", "memory", "none"]
 
@@ -50,6 +53,96 @@ def _mongo_uri() -> str | None:
         or os.getenv("MONGODB_URI")
         or os.getenv("MONGO_URI")
     )
+
+
+def _mongo_timeout_ms(name: str, default: int) -> int:
+    try:
+        raw = os.getenv(name)
+        if raw is None:
+            from agent_framework.config.settings import settings
+
+            raw = str(getattr(settings, name, default))
+        return max(1, int(raw))
+    except (TypeError, ValueError):
+        logger.warning("tim_sequence.invalid_timeout name=%s; using default=%s", name, default)
+        return default
+
+
+def _mongo_client(uri: str):
+    """Reuse one bounded PyMongo pool per URI instead of creating one per event."""
+    with _mongo_clients_lock:
+        client = _mongo_clients.get(uri)
+        if client is None:
+            from pymongo import MongoClient  # type: ignore
+
+            client = MongoClient(
+                uri,
+                connectTimeoutMS=_mongo_timeout_ms("PUBSUB_SEQUENCE_MONGODB_CONNECT_TIMEOUT_MS", 2000),
+                serverSelectionTimeoutMS=_mongo_timeout_ms("PUBSUB_SEQUENCE_MONGODB_SERVER_SELECTION_TIMEOUT_MS", 3000),
+                socketTimeoutMS=_mongo_timeout_ms("PUBSUB_SEQUENCE_MONGODB_SOCKET_TIMEOUT_MS", 3000),
+                waitQueueTimeoutMS=_mongo_timeout_ms("PUBSUB_SEQUENCE_MONGODB_WAIT_QUEUE_TIMEOUT_MS", 500),
+                maxPoolSize=_mongo_timeout_ms("PUBSUB_SEQUENCE_MONGODB_MAX_POOL_SIZE", 10),
+            )
+            _mongo_clients[uri] = client
+        return client
+
+
+def _redis_timeout_seconds(name: str, default: float) -> float:
+    try:
+        raw = os.getenv(name)
+        if raw is None:
+            from agent_framework.config.settings import settings
+
+            raw = str(getattr(settings, name, default))
+        return max(0.01, float(raw))
+    except (TypeError, ValueError):
+        logger.warning("tim_sequence.invalid_timeout name=%s; using default=%s", name, default)
+        return default
+
+
+def _redis_client(url: str):
+    """Reuse a bounded synchronous Redis pool for sequence increments."""
+    with _mongo_clients_lock:
+        client = _redis_clients.get(url)
+        if client is None:
+            import redis  # type: ignore
+
+            try:
+                from agent_framework.config.settings import settings
+
+                max_connections = int(getattr(settings, "PUBSUB_SEQUENCE_REDIS_MAX_CONNECTIONS", 10))
+            except Exception:
+                max_connections = 10
+            try:
+                max_connections = int(os.getenv("PUBSUB_SEQUENCE_REDIS_MAX_CONNECTIONS", str(max_connections)))
+            except (TypeError, ValueError):
+                max_connections = 10
+            client = redis.Redis.from_url(
+                url,
+                decode_responses=True,
+                socket_connect_timeout=_redis_timeout_seconds("PUBSUB_SEQUENCE_REDIS_CONNECT_TIMEOUT_SECONDS", 1.0),
+                socket_timeout=_redis_timeout_seconds("PUBSUB_SEQUENCE_REDIS_SOCKET_TIMEOUT_SECONDS", 1.0),
+                max_connections=max(1, max_connections),
+                health_check_interval=30,
+            )
+            _redis_clients[url] = client
+        return client
+
+
+def _close_sequence_clients() -> None:
+    with _mongo_clients_lock:
+        clients = list(_mongo_clients.values())
+        clients.extend(_redis_clients.values())
+        _mongo_clients.clear()
+        _redis_clients.clear()
+    for client in clients:
+        try:
+            client.close()
+        except Exception:
+            logger.debug("tim_sequence.mongodb_client_close_failed", exc_info=True)
+
+
+atexit.register(_close_sequence_clients)
 
 
 def _mongo_database() -> str:
@@ -93,7 +186,15 @@ def _fallback_enabled() -> bool:
     # An in-memory fallback creates duplicate sequences when multiple pods or
     # event producers handle the same transaction. Keep it opt-in only for
     # local/single-process development.
-    return _env_bool("PUBSUB_SEQUENCE_MEMORY_FALLBACK", False)
+    raw = os.getenv("PUBSUB_SEQUENCE_MEMORY_FALLBACK")
+    if raw is not None:
+        return raw.strip().lower() in {"1", "true", "yes", "y", "on"}
+    try:
+        from agent_framework.config.settings import settings
+
+        return bool(getattr(settings, "PUBSUB_SEQUENCE_MEMORY_FALLBACK", False))
+    except Exception:
+        return False
 
 
 def _key_prefix() -> str:
@@ -129,27 +230,23 @@ def build_sequence_key(
     return f"{_key_prefix()}:{agent}:session:{session}"
 
 
-async def _next_sequence_redis(key: str, ttl_seconds: int) -> int | None:
+def _next_sequence_redis_sync(key: str, ttl_seconds: int) -> int | None:
     url = _redis_url()
     if not url:
         return None
     try:
-        import redis.asyncio as redis_async  # type: ignore
-
-        client = redis_async.Redis.from_url(url, decode_responses=True)
-        try:
-            value = await client.incr(key)
-            if ttl_seconds > 0 and value == 1:
-                await client.expire(key, ttl_seconds)
-            return int(value)
-        finally:
-            try:
-                await client.aclose()
-            except AttributeError:  # redis-py older compatibility
-                await client.close()
+        client = _redis_client(url)
+        value = int(client.incr(key))
+        if ttl_seconds > 0 and value == 1:
+            client.expire(key, ttl_seconds)
+        return value
     except Exception:
         logger.exception("tim_sequence.redis_failed key=%s", key)
         return None
+
+
+async def _next_sequence_redis(key: str, ttl_seconds: int) -> int | None:
+    return await asyncio.to_thread(_next_sequence_redis_sync, key, ttl_seconds)
 
 
 _mongo_index_checked = False
@@ -167,55 +264,38 @@ def _next_sequence_mongodb_sync(
     if not uri:
         return None
 
-    from pymongo import MongoClient, ReturnDocument  # type: ignore
+    from pymongo import ReturnDocument  # type: ignore
 
-    client = MongoClient(uri)
-    try:
-        collection = client[_mongo_database()][_mongo_collection()]
-        now = datetime.now(timezone.utc)
-        expires_at = now + timedelta(seconds=ttl_seconds) if ttl_seconds > 0 else None
+    client = _mongo_client(uri)
+    collection = client[_mongo_database()][_mongo_collection()]
+    now = datetime.now(timezone.utc)
+    expires_at = now + timedelta(seconds=ttl_seconds) if ttl_seconds > 0 else None
 
-        # update: dict[str, Any] = {
-        #     "$inc": {"sequence": 1},
-        #     "$set": {
-        #         "agentId": agent_id or os.getenv("AGENT_NAME") or "agent",
-        #         "sessionId": session_id,
-        #         "transactionId": transaction_id,
-        #         "sequenceScope": "transaction" if transaction_id else "session",
-        #         "updatedAt": now,
-        #     },
-        #     "$setOnInsert": {
-        #         "_id": key,
-        #         "createdAt": now,
-        #     },
-        # }
-        update: dict[str, Any] = {
-            "$inc": {"sequence": 1},
-            "$set": {
-                "agentId": agent_id or os.getenv("AGENT_NAME") or "agent",
-                "sessionId": session_id,
-                "transactionId": transaction_id,
-                "sequenceScope": "transaction" if transaction_id else "session",
-                "updatedAt": now,
-            },
-            "$setOnInsert": {
-                "createdAt": now,
-            },
-        }
-        if expires_at is not None:
-            update["$set"]["expiresAt"] = expires_at
+    update: dict[str, Any] = {
+        "$inc": {"sequence": 1},
+        "$set": {
+            "agentId": agent_id or os.getenv("AGENT_NAME") or "agent",
+            "sessionId": session_id,
+            "transactionId": transaction_id,
+            "sequenceScope": "transaction" if transaction_id else "session",
+            "updatedAt": now,
+        },
+        "$setOnInsert": {
+            "createdAt": now,
+        },
+    }
+    if expires_at is not None:
+        update["$set"]["expiresAt"] = expires_at
 
-        doc = collection.find_one_and_update(
-            {"_id": key},
-            update,
-            upsert=True,
-            return_document=ReturnDocument.AFTER,
-        )
-        if not doc:
-            return None
-        return int(doc.get("sequence", 0))
-    finally:
-        client.close()
+    doc = collection.find_one_and_update(
+        {"_id": key},
+        update,
+        upsert=True,
+        return_document=ReturnDocument.AFTER,
+    )
+    if not doc:
+        return None
+    return int(doc.get("sequence", 0))
 
 
 def _ensure_mongo_ttl_index_once_sync(ttl_seconds: int) -> None:
@@ -234,14 +314,9 @@ def _ensure_mongo_ttl_index_once_sync(ttl_seconds: int) -> None:
         if _mongo_index_checked:
             return
         try:
-            from pymongo import MongoClient  # type: ignore
-
-            client = MongoClient(_mongo_uri())
-            try:
-                collection = client[_mongo_database()][_mongo_collection()]
-                collection.create_index("expiresAt", expireAfterSeconds=0, background=True)
-            finally:
-                client.close()
+            client = _mongo_client(_mongo_uri())
+            collection = client[_mongo_database()][_mongo_collection()]
+            collection.create_index("expiresAt", expireAfterSeconds=0, background=True)
         except Exception:
             logger.warning("tim_sequence.mongodb_ttl_index_failed", exc_info=True)
         finally:

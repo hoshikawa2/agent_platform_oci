@@ -9159,7 +9159,7 @@ Isso significa que o gateway não está criando um mecanismo paralelo de roteame
 
 O framework expõe readiness em dois níveis. Cada backend nativo de agente oferece `GET /ready` e aceita `agent_id` para verificar se um perfil está carregado. O Agent Gateway oferece `GET /ready` para o estado agregado, `GET /backends/readiness` para consultar a situação dos backends e `GET /backends/{backend_id}/readiness?agent_id={agent_id}` para verificar um perfil específico pelo backend conhecido.
 
-O gateway continua atendendo enquanto pelo menos um backend configurado estiver pronto e encaminha mensagens somente para backends prontos. Para direcionar uma mensagem a um agente específico, o TIA pode informar apenas `agent_id`; o gateway resolve internamente a qual backend ele pertence. `backend_id` continua disponível como override explícito.
+O gateway continua atendendo enquanto pelo menos um backend configurado estiver pronto e encaminha mensagens somente para backends prontos. Para direcionar uma mensagem a um agente específico, o cliente da API pode informar apenas `agent_id`; o gateway resolve internamente a qual backend ele pertence. `backend_id` continua disponível como override explícito.
 
 `backend_id` identifica um serviço de backend registrado no gateway; `agent_id` identifica um perfil carregado pelo runtime de agentes desse serviço. São níveis diferentes e não precisam ter o mesmo valor. Um backend pode hospedar vários perfis, enquanto `default_agent_id` registra apenas o perfil padrão. Por exemplo:
 
@@ -9169,7 +9169,7 @@ O gateway continua atendendo enquanto pelo menos um backend configurado estiver 
 | `ofertas` | `telecom_ofertas` |
 | `suporte` | `telecom_suporte` |
 
-O registry resolve `agent_id` para backend internamente: `default_agent_id` registra o perfil padrão e `agent_ids`, opcionalmente, lista outros perfis hospedados pelo backend. O TIA não precisa enviar o identificador interno do backend. Se o mesmo `agent_id` estiver registrado em mais de um backend, o gateway rejeita o mapeamento ambíguo.
+O registry resolve `agent_id` para backend internamente: `default_agent_id` registra o perfil padrão e `agent_ids`, opcionalmente, lista outros perfis hospedados pelo backend. O cliente da API não precisa enviar o identificador interno do backend. Se o mesmo `agent_id` estiver registrado em mais de um backend, o gateway rejeita o mapeamento ambíguo.
 
 
 ```bash
@@ -9192,7 +9192,7 @@ backends:
     agent_ids: [pov_vendas, pov_suporte]
 ```
 
-Quando o TIA chama o agente diretamente, consulta o endpoint do próprio agente: `GET /ready?agent_id=<agent_id>`. Consulte o [README do Agent Gateway](apps/agent_gateway/README.md) e a [SPEC-003](specs/SPEC-003-Agent-Gateway.md) para configuração e detalhes das respostas.
+Em chamadas diretas ao backend do agente, consulte o endpoint do próprio backend: `GET /ready?agent_id=<agent_id>`. Consulte o [README do Agent Gateway](apps/agent_gateway/README.md) e a [SPEC-003](specs/SPEC-003-Agent-Gateway.md) para configuração e detalhes das respostas.
 
 ### 28.3.2. Checklist de implantação do readiness
 
@@ -9200,9 +9200,9 @@ Quando o TIA chama o agente diretamente, consulta o endpoint do próprio agente:
 2. Em `config/backends.yaml` do Agent Gateway, configure a URL alcançável de cada backend, seu `default_agent_id` e liste perfis adicionais em `agent_ids`. `readiness_path` assume `/ready`; declare-o se o backend usar outro caminho. `readiness_timeout_seconds` assume `3.0` segundos e pode ser aumentado por backend.
 3. O monitor do gateway inicia junto com a aplicação. Os defaults são `BACKEND_READINESS_INTERVAL_SECONDS=5` e `BACKEND_READINESS_MAX_STALENESS_SECONDS=15`; configure essas variáveis de ambiente somente se o ambiente precisar de outros valores.
 4. Aplique os manifests Kubernetes com `startupProbe` e `livenessProbe` em `/live`, e `readinessProbe` em `/ready`. Atualize os manifests próprios da mesma forma.
-5. Configure o TIA para consultar o readiness do agente diretamente ou pelos endpoints do gateway. Pelo gateway, use `agent_id` para consultar ou direcionar a um perfil específico; o `backend_id` é resolvido internamente e pode ser enviado apenas como override. Se a autenticação do gateway estiver habilitada, autorize o TIA nas rotas `/agents/...`; elas não são públicas por padrão.
+5. Configure o cliente para consultar o readiness do agente diretamente ou pelos endpoints do gateway. Pelo gateway, use `agent_id` para consultar ou direcionar a um perfil específico; o `backend_id` é resolvido internamente e pode ser enviado apenas como override. Se a autenticação do gateway estiver habilitada, autorize o cliente nas rotas `/agents/...`; elas não são públicas por padrão.
 
-O gateway resolve agentes a partir de `default_agent_id` e `agent_ids`; as URLs dos backends ainda precisam estar configuradas no registry, pois não há descoberta dinâmica de serviços. Garanta conectividade de rede do gateway para cada backend e do TIA para o endpoint escolhido. Para backends A2A sem `readiness_path`, o Agent Card é usado como fallback de alcance, não como garantia de readiness de um agente específico.
+O gateway resolve agentes a partir de `default_agent_id` e `agent_ids`; as URLs dos backends ainda precisam estar configuradas no registry, pois não há descoberta dinâmica de serviços. Garanta conectividade de rede do gateway para cada backend e do cliente para o endpoint escolhido. Para backends A2A sem `readiness_path`, o Agent Card é usado como fallback de alcance, não como garantia de readiness de um agente específico.
 
 ### 28.3.3. Migração de agente criado antes do readiness
 

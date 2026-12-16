@@ -3,6 +3,7 @@ from __future__ import annotations
 import logging
 import os
 from typing import Any
+from urllib.parse import urlsplit
 
 from .base import LLMProvider
 from .types import LLMResponse
@@ -182,16 +183,21 @@ def _reasoning_enabled_for_model(*, provider: str, model: str | None, mode: str 
 def _validate_openai_base_url(base_url: str | None, *, provider: str) -> str:
     cleaned = _clean_config_value(base_url)
     if not cleaned:
-        raise RuntimeError(
-            f"OCI_GENAI_BASE_URL é obrigatório para LLM_PROVIDER={provider}. "
-            "Para OpenAI-compatible, use o endpoint terminando com /openai/v1."
-        )
+        raise RuntimeError(f"OCI_GENAI_BASE_URL é obrigatório para LLM_PROVIDER={provider}.")
     cleaned = cleaned.rstrip('/')
-    if '/openai/v1' not in cleaned:
-        raise RuntimeError(
-            f"Endpoint inválido para LLM_PROVIDER={provider}: {cleaned}. "
-            "OCI_GENAI_BASE_URL precisa conter/terminar com /openai/v1."
-        )
+    parsed = urlsplit(cleaned)
+    if provider == "oci_openai":
+        if "/openai/" not in parsed.path or parsed.hostname == "api.openai.com":
+            raise RuntimeError(
+                f"Endpoint inválido para LLM_PROVIDER={provider}: {cleaned}. "
+                "OCI_GENAI_BASE_URL precisa conter /openai/."
+            )
+    elif provider == "openai_compatible":
+        if parsed.hostname != "api.openai.com" or not parsed.path.strip('/'):
+            raise RuntimeError(
+                f"Endpoint inválido para LLM_PROVIDER={provider}: {cleaned}. "
+                "OCI_GENAI_BASE_URL precisa apontar para https://api.openai.com/<path>."
+            )
     return cleaned
 
 
@@ -203,12 +209,12 @@ def _validate_oci_sdk_base_url(base_url: str | None) -> str:
             "Use apenas o endpoint nativo/privado base, sem /openai/v1, /20231130 ou /actions/chat."
         )
     cleaned = cleaned.rstrip('/')
-    forbidden = ('/openai/v1', '/actions/chat', '/20231130', '/20240531')
-    if any(x in cleaned for x in forbidden):
+    parsed = urlsplit(cleaned)
+    forbidden = ('/openai/', '/actions/chat', '/20231130', '/20240531')
+    if parsed.hostname == "api.openai.com" or any(x in parsed.path for x in forbidden) or parsed.path.endswith('/openai'):
         raise RuntimeError(
             f"Endpoint inválido para LLM_PROVIDER=oci_sdk: {cleaned}. "
-            "Para OCI SDK use apenas o host/base do endpoint, por exemplo "
-            "https://<private-dedicated-genai-endpoint>. O SDK monta /20231130/actions/chat automaticamente."
+            "Para OCI SDK use apenas o host/base do endpoint nativo, sem /openai/."
         )
     return cleaned
 

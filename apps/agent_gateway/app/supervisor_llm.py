@@ -12,7 +12,11 @@ from pathlib import Path
 
 import yaml
 
-from agent_framework.llm.providers import create_llm
+from agent_framework.llm.providers import (
+    create_llm,
+    _validate_openai_base_url,
+    _validate_oci_sdk_base_url,
+)
 
 logger = logging.getLogger("agent_gateway.supervisor_llm")
 
@@ -71,11 +75,10 @@ def build_supervisor_llm(settings):
         # default provider is oci_sdk. Translate only the well-known OCI host.
         if url.startswith("https://inference.generativeai.") and url.endswith(".oci.oraclecloud.com"):
             url += "/openai/v1"
-        if not url.endswith("/openai/v1"):
-            raise RuntimeError(
-                f"Supervisor OpenAI-compatible base URL must end with /openai/v1, got {url!r}. "
-                "Set base_url under profiles.supervisor to the working endpoint."
-            )
+    if effective_provider in {"oci_openai", "openai_compatible"}:
+        url = _validate_openai_base_url(url, provider=effective_provider)
+    elif effective_provider == "oci_sdk":
+        url = _validate_oci_sdk_base_url(url)
 
     key = profile.get("api_key") or getattr(settings, "OCI_GENAI_API_KEY", None) or os.getenv("OCI_GENAI_API_KEY")
     if effective_provider in {"oci_openai", "openai_compatible"} and not key:

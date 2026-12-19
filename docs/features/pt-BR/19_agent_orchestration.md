@@ -51,6 +51,10 @@ output_guardrails -> judge -> persist_long_term_memory -> persist -> END
 - Proteja checkpoints e dados pessoais, teste isolamento e concorrência. Para troca de domínio, agregação, streaming, confirmação distribuída ou compensação, projete contratos explícitos antes de estender o grafo.
 
 
+### Roteamento híbrido
+
+Defina `mode: hybrid` em `config/orchestrator.yaml` e configure o perfil `supervisor` no `llm_profiles.yaml` do orquestrador. A LLM é acionada apenas sem vínculo e sem correspondências por keywords; múltiplos matches geram clarificação. A resposta deve ser um ID permitido. Consulte o capítulo 17 do Developer Guide para YAML completo, fluxo, configuração do provider, testes e customização do workflow.
+
 ## Implementação e testes
 - [Developer 17](../../developer/pt/17_orquestracao_de_agentes.md)
 - [Lab](../../../Tuning-Performance/Orchestrator_Agent/README_pt.md)

@@ -53,6 +53,10 @@ output_guardrails -> judge -> persist_long_term_memory -> persist -> END
 - Proteja checkpoints e dados pessoais, teste isolamento e concorrência. Para troca de domínio, agregação, streaming, confirmação distribuída ou compensação, projete contratos explícitos antes de estender o grafo.
 
 
+### Roteamento híbrido
+
+Defina `mode: hybrid` em `config/orchestrator.yaml` e configure o perfil `supervisor` no `llm_profiles.yaml` do orquestrador. A LLM é acionada apenas sem vínculo e sem correspondências por keywords; múltiplos matches geram clarificação. A resposta deve ser um ID permitido. Consulte o capítulo 17 do Developer Guide para YAML completo, fluxo, configuração do provider, testes e customização do workflow.
+
 ## Implementação e testes
 - [Developer 17](../developer/pt/17_orquestracao_de_agentes.md)
 - [Lab](../../Tuning-Performance/Orchestrator_Agent/README_pt.md)
@@ -110,6 +114,10 @@ output_guardrails -> judge -> persist_long_term_memory -> persist -> END
 - Do not repeat POST after timeout without checking state; implement durable idempotency, reconciliation and tenant/session/message correlation. orchestrator.delegation records target, status and IDs, not proof of commit.
 - Protect checkpoints and personal data; test isolation and concurrency. Design explicit contracts before adding domain switching, aggregation, streaming, distributed confirmation or compensation.
 
+
+### Hybrid routing
+
+Set `mode: hybrid` in `config/orchestrator.yaml` and configure `supervisor` in the orchestrator's `llm_profiles.yaml`. The LLM is called only without binding or keyword matches; multiple matches clarify. The response must be an allowlisted ID. See Developer Guide chapter 17 for complete YAML, decision flow, provider configuration, tests and workflow customization.
 
 ## Implementation and tests
 - [Developer 17](../developer/en/17_agent_orchestration.md)

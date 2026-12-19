@@ -87,6 +87,84 @@ backends:
 ```
 Edite `config/orchestrator.yaml` para política; `config/backends.yaml` para catálogo; `app/orchestrator_graph.py` para nodes de negócio; `app/orchestrator.py` para contrato HTTP; `config/agents.yaml` para perfil do orquestrador; `llm_profiles.yaml` para modelo supervisor. O catálogo e a allowlist devem concordar. Cadastre novos perfis no backend subordinado, não apenas na política. Para adicionar pré/pós-processamento, registre nodes e edges no grafo, preservando guardrails e persistência; não invoque o filho antes de validar entrada. Use modo deterministic para caminhos conhecidos e hybrid somente para lacunas semânticas. Não use LLM para decidir autorização.
 
+### Configuração passo a passo do roteamento híbrido
+
+O objetivo é evitar chamadas à LLM quando uma regra inequívoca já resolve a seleção, mantendo cobertura para solicitações expressas com outras palavras. O modo padrão do template continua `deterministic`. Para habilitar o fallback semântico, edite `Tuning-Performance/Orchestrator_Agent/config/orchestrator.yaml`:
+
+```yaml
+mode: hybrid
+targets:
+  telecom_contas:
+    description: Faturas, pagamentos, planos e serviços de telecom.
+    keywords: [fatura, conta, boleto, pagamento, plano, internet, telecom, serviço]
+  retail_orders:
+    description: Pedidos, entrega, troca e devolução de varejo.
+    keywords: [pedido, entrega, rastreio, compra, troca, devolução, garantia, varejo]
+```
+
+As chaves de `targets` são IDs permitidos de agentes, não nomes de backends. `keywords` são comparadas sem distinção de maiúsculas ou acentos, com limites de palavra; não há stemming. `description` descreve a competência do agente para a LLM. Mantenha descrições distintas, claras e alinhadas ao catálogo `config/backends.yaml` e aos perfis reais do backend subordinado.
+
+#### Perfil LLM
+
+Edite somente a entrada `supervisor` em `Tuning-Performance/Orchestrator_Agent/llm_profiles.yaml`, preservando os demais perfis. Exemplo com os valores originais do template:
+
+```yaml
+profiles:
+  supervisor:
+    provider: oci_openai
+    model: openai.gpt-4.1
+    temperature: 0
+    max_tokens: 700
+```
+
+Para OCI SDK nativo, use `provider: oci_sdk` com endpoint e autenticação correspondentes; para OCI OpenAI-compatible, mantenha `oci_openai` e endpoint com `/openai/`. Configure as credenciais externamente. Um modelo menor, como `openai.gpt-4.1-mini`, pode ser avaliado para reduzir custo e latência. O perfil `router` dos agentes subordinados é independente. O script `demo-env.sh` usa `mock` como default de `LLM_PROVIDER` se não houver variável exportada e não carrega automaticamente o `.env` da raiz; garanta que o provider efetivo e os perfis de ambos os processos sejam compatíveis com o ambiente. Reinicie o laboratório após alterar a política ou os perfis.
+
+#### Fluxo de decisão
+
+```mermaid
+flowchart TD
+    A[Mensagem sanitizada] --> B{Replay do último message_id?}
+    B -->|Sim| R[Reutilizar resultado]
+    B -->|Não| C{Agente vinculado?}
+    C -->|Sim| V{ID ainda permitido?}
+    V -->|Sim| I[Invocar via Agent Gateway]
+    V -->|Não| Q[Solicitar clarificação]
+    C -->|Não| D{Quantos agentes correspondem às keywords?}
+    D -->|Um| I
+    D -->|Vários| Q
+    D -->|Nenhum| E{Modo hybrid?}
+    E -->|Não| Q
+    E -->|Sim| F[LLM: perfil supervisor]
+    F --> G{Resposta é ID exato permitido?}
+    G -->|Sim| I
+    G -->|Não ou falha| Q
+    I --> H[Guardrails de saída e persistência]
+    Q --> H
+    R --> H
+```
+
+A LLM não é chamada para desempatar múltiplas correspondências. O prompt de sistema é montado em `OrchestratorWorkflow.select_agent()` (`app/orchestrator_graph.py`), com um mapa JSON de IDs e descrições e a instrução `Classify only. Return exactly one allowed agent ID or NONE:`. A mensagem sanitizada é enviada como mensagem de usuário. A resposta, após `strip()`, precisa ser exatamente um ID da allowlist; `NONE`, texto adicional, ID desconhecido ou exceção levam à clarificação. Não há score de confiança, modo exclusivamente LLM nem configuração YAML do prompt nesta versão. Para mudar o prompt, customize esse método, preservando a validação de IDs e a autorização fora da LLM.
+
+#### Testes de aceitação
+
+Use uma sessão nova para cada linha, exceto o teste de continuidade. Os resultados semânticos são expectativas a validar com um provider real, não garantias do modelo.
+
+| Mensagem | Caminho esperado em hybrid |
+|---|---|
+| Quero minha fatura | Determinístico: `telecom_contas` |
+| Quero rastrear meu pedido | Determinístico: `retail_orders` |
+| Quanto devo à operadora? | Semântico: espera-se `telecom_contas` |
+| Onde está a encomenda que fiz? | Semântico: espera-se `retail_orders` |
+| fatura e pedido | Clarificação, sem LLM de seleção |
+| Qual a capital da França? | Semântico: espera-se `NONE` e clarificação |
+| Qual o vencimento? (mesma sessão de fatura) | Reutiliza `telecom_contas` e sessão filha |
+
+No frontend, altere o Session ID para cada teste independente. Compare os mesmos casos em `deterministic`: sem keywords e sem vínculo, deve haver clarificação. Nos logs da porta 8003, acompanhe `select_agent`, chamadas LLM (perfil `supervisor`, quando instrumentado) e `orchestrator.delegation` com `target` e `status`; confira a sessão filha nos logs da porta 8000. HTTP 200 isoladamente não comprova seleção correta nem sucesso da operação. O mock não valida classificação semântica. Para testar falha da LLM, simule exceção no provider em teste isolado de `select_agent`; espere clarificação e nenhuma delegação.
+
+#### Customização do workflow
+
+`OrchestratorWorkflow` herda `AgentWorkflow` e usa `OrchestratorState`, derivado de `AgentState`. Customize `_build_graph()` em `app/orchestrator_graph.py`, como em um agente de negócio: registre nodes com `graph.add_node(nome, self._node(nome, metodo))`, defina edges e retornos de estado, e acrescente campos tipados em `OrchestratorState` quando necessário. Por exemplo, insira um node de enriquecimento de contexto entre `load_long_term_memory` e `select_agent`, ou um node de adequação de resposta entre `invoke_agent` e `output_guardrails`. São extensões a implementar, não nodes existentes. Preserve os desvios de bloqueio, clarificação e replay, a allowlist, o isolamento da sessão filha, a validação final, a persistência e a compilação com checkpointer. Não altere o core para essas regras de negócio.
+
 ## Execução e testes desde o zero
 [Tutorial completo: instalação, oito serviços, frontend e smoke test](../../../Tuning-Performance/Orchestrator_Agent/README_pt.md).
 

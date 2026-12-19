@@ -51,6 +51,10 @@ output_guardrails -> judge -> persist_long_term_memory -> persist -> END
 - Protect checkpoints and personal data; test isolation and concurrency. Design explicit contracts before adding domain switching, aggregation, streaming, distributed confirmation or compensation.
 
 
+### Hybrid routing
+
+Set `mode: hybrid` in `config/orchestrator.yaml` and configure `supervisor` in the orchestrator's `llm_profiles.yaml`. The LLM is called only without binding or keyword matches; multiple matches clarify. The response must be an allowlisted ID. See Developer Guide chapter 17 for complete YAML, decision flow, provider configuration, tests and workflow customization.
+
 ## Implementation and tests
 - [Developer 17](../../developer/en/17_agent_orchestration.md)
 - [Lab](../../../Tuning-Performance/Orchestrator_Agent/README.md)

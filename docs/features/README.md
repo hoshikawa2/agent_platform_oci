@@ -25,6 +25,8 @@ Consolidated bilingual guide for the framework's main horizontal capabilities. E
 | 17 | [Saga Transacional / Transactional Saga](17_transactional_saga.md) |
 | 18 | [Timeouts e Resiliência / Timeouts and Resilience](18_timeouts_and_resilience.md) |
 
+| 19 | [Orquestração de agentes / Agent orchestration](19_agent_orchestration.md) |
+
 ## Mapa conceitual / Conceptual map
 
 ```text

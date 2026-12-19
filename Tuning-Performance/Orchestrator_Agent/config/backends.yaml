@@ -1,0 +1,9 @@
+default_backend: shared_backend
+backends:
+  shared_backend:
+    url: http://127.0.0.1:8000
+    default_agent_id: telecom_contas
+    agent_ids: [telecom_contas, retail_orders]
+    readiness_path: /ready
+    domains: [telecom, retail]
+    keywords: [fatura, conta, plano, pedido, entrega, troca]

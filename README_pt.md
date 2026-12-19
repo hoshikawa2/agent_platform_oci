@@ -32,7 +32,7 @@ A documentação possui três níveis:
 
 1. **Tutorial principal:** este [`README.md`](README.md) — criação, configuração, execução e teste de um agente do início ao fim.
 2. **Arquitetura:** [01 — Arquitetura e Conceitos](docs/developer/pt/01_architecture_and_concepts.md) — componentes, responsabilidades e onde implementar cada coisa.
-3. **Referências especializadas:** manuais `02` a `16` — implementação profunda, código copiável e troubleshooting por capacidade.
+3. **Referências especializadas:** manuais `02` a `17` — implementação profunda, código copiável e troubleshooting por capacidade.
 
 As funcionalidades mais recentes estão consolidadas em:
 
@@ -40,6 +40,7 @@ As funcionalidades mais recentes estão consolidadas em:
 - [14 — Routing, parâmetros e estado avançados](docs/developer/pt/14_routing_parametros_e_estado_avancados.md)
 - [15 — Apresentação, recuperação e observabilidade](docs/developer/pt/15_apresentacao_recuperacao_e_observabilidade.md)
 - [16 — Multiagente, composição e ciclo de vida](docs/developer/pt/16_multiagente_composicao_e_ciclo_de_vida.md)
+- [17 — Orquestração de agentes](docs/developer/pt/17_orquestracao_de_agentes.md)
 - [Guardrails e judges externos — implementação completa](docs/EXTERNAL_GUARDRAILS_JUDGES.md)
 - [MCP Multi-item — listas de produtos, pedidos e recursos](docs/MCP_MULTI_ITEM_DEVELOPER_GUIDE.md)
 
@@ -11952,9 +11953,13 @@ O conteúdo desta pasta deve ser tratado como uma extensão adicional do framewo
 
 **O que é:** isolamento, bundles, supervisor/subagentes, segurança, readiness e certificação.
 
+### [17 — Orquestração de agentes](docs/developer/pt/17_orquestracao_de_agentes.md)
+
+**O que é:** delegação hierárquica e política de negócio entre agentes.
+
 ### Guias de features implementadas
 
-Os manuais `01` a `16` acima organizam os assuntos por área de desenvolvimento. Os guias abaixo documentam cada feature executável individualmente:
+Os manuais `01` a `17` acima organizam os assuntos por área de desenvolvimento. Os guias abaixo documentam cada feature executável individualmente:
 
 1. [Autenticação](docs/features/pt-BR/01_authentication.md)
 2. [Workflow Transacional Determinístico](docs/features/pt-BR/02_deterministic_transactional_workflow.md)
@@ -11974,6 +11979,7 @@ Os manuais `01` a `16` acima organizam os assuntos por área de desenvolvimento.
 16. [Planejamento Multi-Intent e Pending Topics](docs/features/pt-BR/16_multi_intent_planning.md)
 17. [Saga transacional com compensação](docs/features/pt-BR/17_transactional_saga.md)
 18. [Timeouts, fallbacks e resiliência operacional](docs/features/pt-BR/18_timeouts_and_resilience.md)
+19. [Orquestração de agentes](docs/features/pt-BR/19_agent_orchestration.md)
 
 O [índice de features em português](docs/features/pt-BR/README.md) deve ser atualizado sempre que um novo guia for adicionado.
 
@@ -11982,3 +11988,9 @@ O [índice de features em português](docs/features/pt-BR/README.md) deve ser at
 [`README.md`](README.md) continua sendo a referência para o passo a passo completo:
 
 `arquitetura → configuração → criação do agente → registro → estado → routing → tools → MCP → identidade → execução → testes → gateways → memória → RAG`.
+
+## Template de Agente Orquestrador de Negócios
+
+Um agente especializado pode orquestrar outros agentes utilizando o runtime do backend canônico e a API nativa do Agent Gateway, mantendo as regras de negócio fora do gateway. O exemplo delega aos perfis existentes `telecom_contas` e `retail_orders`, com seleção explícita, readiness e isolamento de sessões filhas. Consulte o [guia prático do zero](Tuning-Performance/Orchestrator_Agent/README_pt.md) e o [diagrama](Tuning-Performance/Orchestrator_Agent/diagrams/architecture.svg). O laboratório inclui frontend, gateways e MCPs; não é um motor transacional distribuído de produção.
+
+O template do orquestrador inicia diretamente, sem preparação; os dois perfis subordinados compartilham o backend original na porta 8000. Consulte o guia para a limitação da identidade MCP por processo.

@@ -1,0 +1,8 @@
+mode: deterministic
+targets:
+  telecom_contas:
+    description: Faturas, pagamentos, planos e serviços de telecom.
+    keywords: [fatura, conta, boleto, pagamento, plano, internet, telecom, serviço]
+  retail_orders:
+    description: Pedidos, entrega, troca e devolução de varejo.
+    keywords: [pedido, entrega, rastreio, compra, troca, devolução, garantia, varejo]

@@ -150,6 +150,12 @@ If something is not working, use **Search by problem** below.
 
 **Use when:** multiple agents share one deployment or a new capability must reach production.
 
+### [17 — Agent orchestration](./17_agent_orchestration.md)
+
+**What it is:** hierarchical delegation, policies and child sessions.
+
+**Use when:** cross-domain policies require a dedicated business agent.
+
 ### Main tutorial
 
 [`README_en.md`](README_en.md) remains the reference for the complete step-by-step flow:

@@ -151,6 +151,12 @@ Se algo não está funcionando, use **Buscar pelo problema** abaixo.
 
 **Use quando:** vários agentes compartilham o deployment ou uma nova capacidade precisa chegar à produção.
 
+### [17 — Orquestração de agentes](./17_orquestracao_de_agentes.md)
+
+**O que é:** delegação hierárquica, políticas e sessões filhas.
+
+**Use quando:** regras transversais exigem um agente de negócio dedicado.
+
 ### Tutorial principal
 
 [`README.md`](../../../README.md) continua sendo a referência para o passo a passo completo:

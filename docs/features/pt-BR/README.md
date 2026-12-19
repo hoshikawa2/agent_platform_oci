@@ -23,3 +23,5 @@ Para implementar as features em conjunto num agente real, use também os capítu
 
 - [Saga transacional com compensação](17_transactional_saga.md)
 - [Timeouts, fallbacks e resiliência operacional](18_timeouts_and_resilience.md)
+
+- [19 — Orquestração de agentes](19_agent_orchestration.md)

@@ -32,7 +32,7 @@ The documentation has three clear levels:
 
 1. **Main tutorial:** this [`README_en.md`](README_en.md) — build, configure, run and test an agent end to end.
 2. **Architecture:** [01 — Architecture and Concepts](docs/developer/en/01_architecture_and_concepts.md) — components, boundaries and implementation placement.
-3. **Specialized references:** manuals `02` through `16` — deep implementation, copyable code, and troubleshooting by capability.
+3. **Specialized references:** manuals `02` through `17` — deep implementation, copyable code, and troubleshooting by capability.
 
 The newest capabilities are consolidated in:
 
@@ -42,6 +42,7 @@ The newest capabilities are consolidated in:
 - [14 — Advanced routing, parameters, and state](docs/developer/en/14_advanced_routing_parameters_and_state.md)
 - [15 — Presentation, recovery, and observability](docs/developer/en/15_presentation_recovery_and_observability.md)
 - [16 — Multi-agent composition and lifecycle](docs/developer/en/16_multi_agent_composition_and_lifecycle.md)
+- [17 — Agent orchestration](docs/developer/en/17_agent_orchestration.md)
 - [External guardrails and judges — complete implementation](docs/EXTERNAL_GUARDRAILS_JUDGES_en.md)
 - [MCP Multi-item — product, order, and resource lists](docs/MCP_MULTI_ITEM_DEVELOPER_GUIDE_en.md)
 
@@ -11864,9 +11865,13 @@ The content of this folder should be treated as an additional framework extensio
 
 **What it is:** isolation, bundles, supervisor/subagents, security, readiness, and certification.
 
+### [17 — Agent orchestration](docs/developer/en/17_agent_orchestration.md)
+
+**What it is:** hierarchical delegation and cross-agent business policy.
+
 ### Implemented feature guides
 
-The `01` through `16` manuals above organize documentation by development area. The guides below document each executable feature individually:
+The `01` through `17` manuals above organize documentation by development area. The guides below document each executable feature individually:
 
 1. [Authentication](docs/features/en/01_authentication.md)
 2. [Deterministic Transactional Workflow](docs/features/en/02_deterministic_transactional_workflow.md)
@@ -11886,6 +11891,7 @@ The `01` through `16` manuals above organize documentation by development area. 
 16. [Multi-Intent Planning and Pending Topics](docs/features/en/16_multi_intent_planning.md)
 17. [Transactional Saga with compensation](docs/features/en/17_transactional_saga.md)
 18. [Timeouts, fallbacks and operational resilience](docs/features/en/18_timeouts_and_resilience.md)
+19. [Agent orchestration](docs/features/en/19_agent_orchestration.md)
 
 The [English feature index](docs/features/en/README.md) must be updated whenever a new feature guide is added.
 
@@ -11894,3 +11900,11 @@ The [English feature index](docs/features/en/README.md) must be updated whenever
 [`README_en.md`](README_en.md) remains the complete step-by-step guide.
 
 | Workflow completes and generates a protocol, but the final response becomes a safety message | `expected_protocols`, `CMP`, `DLEX_OUT`, `output_guardrails` ordering | [Guardrails and Judges](docs/developer/en/06_guardrails_judges_and_transaction_evaluation.md) |
+
+## Business Orchestrator Agent Template
+
+A specialized agent can orchestrate other agents using the canonical backend runtime and native Agent Gateway API, while keeping business policy out of the gateway. The example delegates to the existing `telecom_contas` and `retail_orders` profiles with explicit target IDs, readiness and isolated child sessions. See the [template and practical guide](Tuning-Performance/Orchestrator_Agent/README.md) and [architecture](Tuning-Performance/Orchestrator_Agent/diagrams/architecture.svg). The lab includes the frontend, both gateways and MCP servers; it is not a production distributed transaction engine.
+
+The orchestrator template starts directly, without preparation; both child profiles share the original backend on port 8000. See the guide for the process-wide MCP identity limitation.
+
+[PT-BR — Orquestração de agentes](docs/features/pt-BR/19_agent_orchestration.md)

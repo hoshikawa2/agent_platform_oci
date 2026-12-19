@@ -22,3 +22,7 @@ Consulte [Workflows transacionais avançados](../docs/developer/pt/13_workflows_
 ## Saga compartilhada
 
 O modo Saga agora pertence ao runtime compartilhado em `libs/agent_framework`; todos os templates sob `Tuning-Performance` e `templates/agent_template_backend*` recebem o mesmo caminho de execução. Os templates incluem `workflows/checkout_saga.v1.yaml`, o marcador `.active.yaml`, catálogo e políticas MCP de exemplo. Ative `ENABLE_TRANSACTIONAL_WORKFLOWS=true` para executar. A amostra de compensação é idempotente dentro do processo, mas mantém dados apenas em memória.
+
+## Orchestrator Agent
+
+[English](Orchestrator_Agent/README.md) | [Português — execução do zero](Orchestrator_Agent/README_pt.md)

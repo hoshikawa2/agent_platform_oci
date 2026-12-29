@@ -25,3 +25,4 @@ Para implementar as features em conjunto num agente real, use também os capítu
 - [Timeouts, fallbacks e resiliência operacional](18_timeouts_and_resilience.md)
 
 - [19 — Orquestração de agentes](19_agent_orchestration.md)
+- [20 - Cognitive Router](20_cognitive_router.md)

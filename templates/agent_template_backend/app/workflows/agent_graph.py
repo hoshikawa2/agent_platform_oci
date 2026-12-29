@@ -87,7 +87,7 @@ class AgentWorkflow:
     Em ambos os modos, memória/checkpoint/session usam tenant_id:agent_id:session_id.
     """
 
-    def __init__(self, llm, memory, telemetry, analytics, settings, observer: AgentObserver | None = None, tool_router=None, summary_memory=None):
+    def __init__(self, llm, memory, telemetry, analytics, settings, observer: AgentObserver | None = None, tool_router=None, summary_memory=None, router=None):
         self.llm = llm
         self.memory = memory
         self.telemetry = telemetry
@@ -117,7 +117,12 @@ class AgentWorkflow:
         self.cache = create_cache(settings)
         self.embedding_provider = create_embedding_provider(settings)
         self.rag_service = RagService(settings, embedding_provider=self.embedding_provider, telemetry=telemetry)
+        # ``router`` is an explicit code-level extension point.  Keep the
+        # original construction visible for compatibility and use the injected
+        # router only when a variant opts in by code.
         self.router = EnterpriseRouter(settings, llm=llm, telemetry=telemetry)
+        if router is not None:
+            self.router = router
         self.supervisor = Supervisor(
             routing_rules=[
                 (intent.name, intent.agent, list(intent.keywords))
@@ -411,6 +416,23 @@ class AgentWorkflow:
                 }
 
             decision = await self.router.route(state)
+            cognitive = (decision.metadata or {}).get("cognitive")
+            cognitive_delegate_agents = list((cognitive or {}).get("delegate_agents") or [])
+            cognitive_protocol = str((cognitive or {}).get("protocol") or "")
+            effective_route = decision.route
+            cognitive_supervisor_plan = None
+            if cognitive_protocol in {"specialist_fanout", "debate"} and len(cognitive_delegate_agents) > 1:
+                effective_route = "supervisor_agent"
+                cognitive_supervisor_plan = {
+                    "agents": cognitive_delegate_agents,
+                    "intent": decision.intent,
+                    "confidence": decision.confidence,
+                    "reason": (cognitive or {}).get("reason") or "Plano cognitivo multi-especialista.",
+                    "metadata": {
+                        "cognitive_protocol": cognitive_protocol,
+                        "source": "cognitive_router",
+                    },
+                }
             await self.langgraph_telemetry.edge("routing_decision", decision.route, state, {"method": getattr(decision, "method", None), "intent": decision.intent, "confidence": decision.confidence})
             await self.observer.emit_ic(
                 "ROUTE_SELECTED",
@@ -426,7 +448,7 @@ class AgentWorkflow:
                 component="workflow.routing_decision",
             )
             return {
-                "route": decision.route,
+                "route": effective_route,
                 "intent": decision.intent,
                 "route_decision": decision.model_dump(mode="json"),
                 "domain": decision.domain,
@@ -455,6 +477,8 @@ class AgentWorkflow:
                     or state.get("multi_intent_plan")
                     or {}
                 ),
+                "cognitive_plan": cognitive or {},
+                "supervisor_plan": cognitive_supervisor_plan or state.get("supervisor_plan") or {},
             }
 
     async def billing_agent(self, state):

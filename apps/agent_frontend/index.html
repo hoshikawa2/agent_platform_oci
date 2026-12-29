@@ -19,8 +19,15 @@
         <select id="channel"><option value="web">web</option><option value="whatsapp">whatsapp</option><option value="voice">voice</option></select>
       </label>
       <label>Tenant <input id="tenant" value="default" /></label>
+      <label>Modo de roteamento
+        <select id="routingMode">
+          <option value="fixed">Agente fixo</option>
+          <option value="enterprise">Enterprise / Cognitive</option>
+        </select>
+      </label>
       <label>Agent
         <select id="agent">
+          <option value="">Roteador enterprise (sem agente fixo)</option>
           <option value="telecom_contas">telecom_contas</option>
           <option value="retail_orders">retail_orders</option>
         </select>
@@ -39,6 +46,10 @@
     </section>
 
     <section id="chat" class="chat"></section>
+    <section id="routeDiagnostics" class="route-diagnostics" hidden>
+      <strong>Diagnóstico da chamada</strong>
+      <pre id="routeDiagnosticsText"></pre>
+    </section>
     <form id="form">
       <input id="message" placeholder="Digite sua mensagem..." autocomplete="off" />
       <button>Enviar</button>

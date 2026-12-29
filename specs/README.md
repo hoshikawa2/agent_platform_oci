@@ -28,6 +28,8 @@ Pacote de SPECs técnicas em formato SDD.
 | [SPEC-020-Operational-Readiness-and-SRE-Model.md](SPEC-020-Operational-Readiness-and-SRE-Model.md) | Prontidão operacional e SRE |
 | [SPEC-021-Transactional-Saga.md](SPEC-021-Transactional-Saga.md) | Saga transacional |
 | [SPEC-022-Timeouts-and-Resilience.md](SPEC-022-Timeouts-and-Resilience.md) | Timeouts e resiliência operacional |
+| [SPEC-023-Cognitive-Router-Optional-Orchestration.md](SPEC-023-Cognitive-Router-Optional-Orchestration.md) | Cognitive Router e planejamento opcional de topologia |
+| [SPEC-024-Cognitive-Dynamic-Execution-Mode.md](SPEC-024-Cognitive-Dynamic-Execution-Mode.md) | Modo dinâmico de execução cognitiva |
 
 [English specifications](en/README.md) · [Guia de desenvolvimento](../README_pt.md)
 

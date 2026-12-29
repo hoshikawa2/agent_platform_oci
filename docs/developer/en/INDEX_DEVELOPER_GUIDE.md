@@ -177,3 +177,9 @@ When evolving a feature:
 
 - [Transactional Saga with compensation](../../features/en/17_transactional_saga.md) — confirmation, MCP steps, reverse compensation and proof of rollback.
 - [Timeouts, fallbacks and operational resilience](../../features/en/18_timeouts_and_resilience.md) — component timeouts, sink health, fallbacks and fault injection.
+
+### [18 - Cognitive Router](./18_cognitive_router.md)
+
+**What it is:** an optional allowlisted topology planner that runs after enterprise routing, with controlled and dynamic modes.
+
+**Use it when:** composing specialists, fan-out, debate, or iterative review; for transactional operations, keep controlled mode and deterministic workflows.

@@ -26,5 +26,7 @@ The English-language specifications are listed below. File names and technical i
 | [SPEC-020-Operational-Readiness-and-SRE-Model.md](SPEC-020-Operational-Readiness-and-SRE-Model.md) | SPEC-020 — Operational Readiness and SRE Model |
 | [SPEC-021-Transactional-Saga.md](SPEC-021-Transactional-Saga.md) | SPEC-021 — Transactional Saga |
 | [SPEC-022-Timeouts-and-Resilience.md](SPEC-022-Timeouts-and-Resilience.md) | SPEC-022 — Timeouts and Operational Resilience |
+| [SPEC-023-Cognitive-Router-Optional-Orchestration.md](../SPEC-023-Cognitive-Router-Optional-Orchestration.md) | SPEC-023 — Optional Cognitive Router Orchestration |
+| [SPEC-024-Cognitive-Dynamic-Execution-Mode.md](../SPEC-024-Cognitive-Dynamic-Execution-Mode.md) | SPEC-024 — Cognitive Dynamic Execution Mode |
 
 [Portuguese specifications](../README.md) · [Developer guide](../../README.md)

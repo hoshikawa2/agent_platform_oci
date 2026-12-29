@@ -34,24 +34,31 @@ A documentação possui três níveis:
 2. **Arquitetura:** [01 — Arquitetura e Conceitos](docs/developer/pt/01_architecture_and_concepts.md) — componentes, responsabilidades e onde implementar cada coisa.
 3. **Referências especializadas:** manuais `02` a `17` — implementação profunda, código copiável e troubleshooting por capacidade.
 
-As funcionalidades mais recentes estão consolidadas em:
+As capacidades atuais estão organizadas por camada. Esta lista substitui a
+referência antiga a poucos pacotes de tuning e representa o estado consolidado
+do framework:
 
 - [13 — Workflows transacionais avançados](docs/developer/pt/13_workflows_transacionais_avancados.md)
 - [14 — Routing, parâmetros e estado avançados](docs/developer/pt/14_routing_parametros_e_estado_avancados.md)
 - [15 — Apresentação, recuperação e observabilidade](docs/developer/pt/15_apresentacao_recuperacao_e_observabilidade.md)
 - [16 — Multiagente, composição e ciclo de vida](docs/developer/pt/16_multiagente_composicao_e_ciclo_de_vida.md)
 - [17 — Orquestração de agentes](docs/developer/pt/17_orquestracao_de_agentes.md)
+- [Features executáveis 01–19](docs/features/pt-BR/README.md)
+- [Cognitive Router opcional](Tuning-Performance/Cognitive_Router/README.md) · [SPEC-023](specs/SPEC-023-Cognitive-Router-Optional-Orchestration.md)
+- [Modo dinâmico de execução cognitiva](Tuning-Performance/Cognitive_Router_Dynamic/agent_template_backend/README.md) · [SPEC-024](specs/SPEC-024-Cognitive-Dynamic-Execution-Mode.md)
 - [Guardrails e judges externos — implementação completa](docs/EXTERNAL_GUARDRAILS_JUDGES.md)
 - [MCP Multi-item — listas de produtos, pedidos e recursos](docs/MCP_MULTI_ITEM_DEVELOPER_GUIDE.md)
+
+As extensões de referência em `Tuning-Performance` incluem autenticação,
+workflow transacional determinístico, composição LLM solicitada pelo domínio,
+RAG solicitado pelo domínio, memória de longo prazo, regressão offline,
+pause/resume, route stickiness, replay de interrupção de voz, recuperação de
+erro, pré-validação transacional, evidências transacionais, multi-item MCP,
+guardrails/judges externos, orquestrador multiagente e Cognitive Router.
 
 Se você está começando um novo agente, siga este `README.md` desde o início. Para aprofundamento ou troubleshooting, use os links abaixo.
 
 Se algo não está funcionando ou se deseja entender melhor funcionalidades da arquitetura do Agent Framework OCI, vá até [34. Funcionalidades Avançadas](#34-funcionalidades-avançadas). Você vai encontrar detalhamento sobre funcionalidades avançadas, como conceitos, exemplos e manuais de utilização.
-
-
-
-- [Saga transacional com compensação — guia de implementação](docs/features/pt-BR/17_transactional_saga.md) · [SPEC-021](specs/SPEC-021-Transactional-Saga.md)
-- [Timeouts, fallbacks e resiliência operacional — guia de implementação](docs/features/pt-BR/18_timeouts_and_resilience.md) · [SPEC-022](specs/SPEC-022-Timeouts-and-Resilience.md)
 
 ## SPECs / SDDs da Agent Platform OCI
 
@@ -146,6 +153,20 @@ Define execução Saga confirmada, etapas versionadas, compensação inversa, ev
 ### [SPEC-022 — Timeouts e Resiliência Operacional](specs/SPEC-022-Timeouts-and-Resilience.md)
 
 Define timeouts implementados de clientes/handler, fila de telemetria, retries e circuit breaker por sink, fallback de sequência e limites atuais de resiliência de bancos.
+
+### [SPEC-023 — Cognitive Router opcional](specs/SPEC-023-Cognitive-Router-Optional-Orchestration.md)
+
+Define o Cognitive Router como uma camada opcional de planejamento de
+topologia. Documenta o contrato de `CognitiveProtocol`, `CognitivePlan`,
+`CognitiveRouter` e `CognitiveEnterpriseRouter`, o uso sem YAML, os protocolos
+allowlisted, o fallback determinístico, o uso semântico opcional e os limites
+de responsabilidade em relação ao EnterpriseRouter e ao runtime transacional.
+
+### [SPEC-024 — Modo dinâmico de execução cognitiva](specs/SPEC-024-Cognitive-Dynamic-Execution-Mode.md)
+
+Define os modos `bounded` e `dynamic` do Cognitive Router. O modo controlado
+preserva a execução explícita; o modo dinâmico compila planos somente para
+builders registrados, com limites de paralelismo, iteração e fallback seguro.
 
 ### [IMPORTANTE: Disclaimer Auth and Security](specs/Disclaimer%20Auth%20and%20Security_PT.md)
 
@@ -11805,7 +11826,27 @@ A necessidade de idempotência deve ser definida por ferramenta. Ela é especial
 
 O `Tuning-Performance` pode propagar identificadores e informações de contexto, mas a garantia atômica deve permanecer na camada que controla o dado transacional.
 
-#### 33.16. Benefícios esperados
+#### 33.16. Cognitive Router opcional
+
+O `CognitiveRouter` é uma extensão de planejamento de topologia para casos em
+que a solicitação pode exigir resposta direta, fan-out de especialistas,
+debate, revisão iterativa ou workflow transacional. Ele é utilizado por
+declaração de classe no código, depois do `EnterpriseRouter`, e não substitui
+as regras de roteamento, multi-intent, parâmetros, clarification, supervisor,
+Saga, MCP ou circuit breaker.
+
+Para agentes com fluxo conhecido, continue usando o roteamento e os workflows
+determinísticos. Para composição exploratória, use o template
+`Tuning-Performance/Cognitive_Router` e consulte a [SPEC-023](specs/SPEC-023-Cognitive-Router-Optional-Orchestration.md).
+
+Quando a aplicação precisar de automação adicional, o modo `dynamic` pode ser
+selecionado na própria classe `CognitiveRouter`. Ele compila o plano somente
+para builders registrados, com limites de paralelismo, iteração e fallback.
+Para agentes enterprise de risco alto, mantenha o modo padrão `bounded`.
+Consulte a [SPEC-024](specs/SPEC-024-Cognitive-Dynamic-Execution-Mode.md) e o
+[template dinâmico](Tuning-Performance/Cognitive_Router_Dynamic/agent_template_backend/README.md).
+
+#### 33.17. Benefícios esperados
 
 A adoção das funcionalidades do `Tuning-Performance` pode proporcionar:
 
@@ -11994,3 +12035,11 @@ O [índice de features em português](docs/features/pt-BR/README.md) deve ser at
 Um agente especializado pode orquestrar outros agentes utilizando o runtime do backend canônico e a API nativa do Agent Gateway, mantendo as regras de negócio fora do gateway. O exemplo delega aos perfis existentes `telecom_contas` e `retail_orders`, com seleção explícita, readiness e isolamento de sessões filhas. Consulte o [guia prático do zero](Tuning-Performance/Orchestrator_Agent/README_pt.md) e o [diagrama](Tuning-Performance/Orchestrator_Agent/diagrams/architecture.svg). O laboratório inclui frontend, gateways e MCPs; não é um motor transacional distribuído de produção.
 
 O template do orquestrador inicia diretamente, sem preparação; os dois perfis subordinados compartilham o backend original na porta 8000. Consulte o guia para a limitação da identidade MCP por processo.
+## Documentação do Cognitive Router
+
+- [Guia de desenvolvimento](docs/developer/pt/18_cognitive_router.md)
+- [Referência da feature](docs/features/pt-BR/20_cognitive_router.md)
+- [SPEC-023](specs/SPEC-023-Cognitive-Router-Optional-Orchestration.md)
+- [SPEC-024](specs/SPEC-024-Cognitive-Dynamic-Execution-Mode.md)
+
+O Atlas e o catálogo de objetos/classes são distribuídos separadamente do pacote do framework.

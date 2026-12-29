@@ -1,0 +1,54 @@
+name: checkout_saga
+version: 1
+start: reserve
+saga:
+  enabled: true
+  failure_strategy: compensate
+nodes:
+  - id: reserve
+    action: mcp_tool
+    side_effect: true
+    input:
+      tool_name: reserve_inventory
+      arguments:
+        cart_id: $.input.cart_id
+        idempotency_key: $.saga.current_step.idempotency_key
+    compensation:
+      action: mcp_tool
+      retry: 2
+      input:
+        tool_name: release_inventory
+        arguments:
+          reservation_id: $.nodes.reserve.result.reservation_id
+          idempotency_key: $.saga.current_compensation.idempotency_key
+  - id: charge
+    action: mcp_tool
+    side_effect: true
+    input:
+      tool_name: charge_payment
+      arguments:
+        cart_id: $.input.cart_id
+        amount: $.input.amount
+        idempotency_key: $.saga.current_step.idempotency_key
+    compensation:
+      action: mcp_tool
+      retry: 2
+      input:
+        tool_name: refund_payment
+        arguments:
+          payment_id: $.nodes.charge.result.payment_id
+          idempotency_key: $.saga.current_compensation.idempotency_key
+  - id: validate
+    action: mcp_tool
+    input:
+      tool_name: validate_checkout
+      arguments:
+        cart_id: $.input.cart_id
+        simulate_rejection: $.input.simulate_rejection
+edges:
+  - from: reserve
+    to: charge
+  - from: charge
+    to: validate
+  - from: validate
+    to: END

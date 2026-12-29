@@ -34,7 +34,8 @@ The documentation has three clear levels:
 2. **Architecture:** [01 — Architecture and Concepts](docs/developer/en/01_architecture_and_concepts.md) — components, boundaries and implementation placement.
 3. **Specialized references:** manuals `02` through `17` — deep implementation, copyable code, and troubleshooting by capability.
 
-The newest capabilities are consolidated in:
+The current capabilities are organized by layer. This replaces the previous
+short list of tuning packages and reflects the consolidated framework:
 
 - [Transactional Saga with compensation — implementation guide](docs/features/en/17_transactional_saga.md) · [SPEC-021](specs/en/SPEC-021-Transactional-Saga.md)
 - [Timeouts, fallbacks and operational resilience — implementation guide](docs/features/en/18_timeouts_and_resilience.md) · [SPEC-022](specs/en/SPEC-022-Timeouts-and-Resilience.md)
@@ -43,8 +44,19 @@ The newest capabilities are consolidated in:
 - [15 — Presentation, recovery, and observability](docs/developer/en/15_presentation_recovery_and_observability.md)
 - [16 — Multi-agent composition and lifecycle](docs/developer/en/16_multi_agent_composition_and_lifecycle.md)
 - [17 — Agent orchestration](docs/developer/en/17_agent_orchestration.md)
+- [Executable features 01–19](docs/features/en/README.md)
+- [Optional Cognitive Router](Tuning-Performance/Cognitive_Router/README.md) · [SPEC-023](specs/SPEC-023-Cognitive-Router-Optional-Orchestration.md)
+- [Cognitive dynamic execution mode](Tuning-Performance/Cognitive_Router_Dynamic/agent_template_backend/README.md) · [SPEC-024](specs/SPEC-024-Cognitive-Dynamic-Execution-Mode.md)
 - [External guardrails and judges — complete implementation](docs/EXTERNAL_GUARDRAILS_JUDGES_en.md)
 - [MCP Multi-item — product, order, and resource lists](docs/MCP_MULTI_ITEM_DEVELOPER_GUIDE_en.md)
+
+The reference extensions under `Tuning-Performance` cover authentication,
+deterministic transactional workflows, domain-requested LLM composition,
+domain-requested RAG, long-term memory, offline workflow regression,
+pause/resume, route stickiness, voice-interruption replay, workflow error
+recovery, transaction pre-validation, transaction evidence, MCP multi-item,
+external guardrails/judges, multi-agent orchestration, and the optional
+Cognitive Router.
 
 If you are creating a new agent, follow this `README_en.md` from the beginning. For deeper implementation details or troubleshooting, use the links below.
 
@@ -52,7 +64,7 @@ If something is not working or if you want to understand the features of the Age
 
 
 
-[English technical specifications (SPEC-001–SPEC-022)](specs/en/README.md)
+[English technical specifications (SPEC-001–SPEC-023)](specs/en/README.md)
 
 ## SPECs / SDDs of the Agent Platform OCI
 
@@ -147,6 +159,21 @@ Defines confirmed Saga execution, versioned steps, reverse compensation, evidenc
 ### [SPEC-022 — Timeouts and Operational Resilience](specs/en/SPEC-022-Timeouts-and-Resilience.md)
 
 Defines implemented client/handler timeouts, telemetry queue, sink retries and circuit breaker, sequence fallback, and current database-resilience limitations.
+
+### [SPEC-023 — Optional Cognitive Router](specs/SPEC-023-Cognitive-Router-Optional-Orchestration.md)
+
+Defines the Cognitive Router as an optional topology-planning layer. It covers
+the `CognitiveProtocol`, `CognitivePlan`, `CognitiveRouter`, and
+`CognitiveEnterpriseRouter` contracts, code-level opt-in without YAML, the
+allowlisted protocols, deterministic fallback, optional semantic planning, and
+the responsibility boundary with `EnterpriseRouter` and the transactional
+runtime.
+
+### [SPEC-024 — Cognitive Dynamic Execution Mode](specs/SPEC-024-Cognitive-Dynamic-Execution-Mode.md)
+
+Defines the `bounded` and `dynamic` Cognitive Router modes. Bounded mode keeps
+execution explicit; dynamic mode compiles plans only to registered builders,
+with parallelism, iteration, and safe-fallback limits.
 
 ### [IMPORTANT: Disclaimer Auth and Security](specs/Disclaimer_Auth_and_Security_EN.md)
 
@@ -11723,7 +11750,27 @@ Idempotency requirements should be defined per tool. They are especially relevan
 
 `Tuning-Performance` may propagate identifiers and contextual information, but the atomic guarantee should remain in the layer that controls the transactional data.
 
-#### 33.16. Expected Benefits
+#### 33.16. Optional Cognitive Router
+
+The `CognitiveRouter` is a topology-planning extension for requests that may
+require a direct response, specialist fan-out, debate, iterative review, or a
+transactional workflow. It is selected by declaring a class in code after the
+`EnterpriseRouter`; it does not replace routing rules, multi-intent planning,
+parameter extraction, clarification, the supervisor, Saga, MCP policies, or
+the circuit breaker.
+
+For agents with a known execution path, continue using deterministic routing
+and workflows. For exploratory composition, use the
+`Tuning-Performance/Cognitive_Router` template and consult
+[SPEC-023](specs/SPEC-023-Cognitive-Router-Optional-Orchestration.md).
+
+When additional automation is required, the `dynamic` mode can be selected on
+the `CognitiveRouter` class. It compiles plans only to registered builders,
+with parallelism, iteration, and fallback limits. For high-risk enterprise
+agents, keep the default `bounded` mode. See [SPEC-024](specs/SPEC-024-Cognitive-Dynamic-Execution-Mode.md)
+and the [dynamic template](Tuning-Performance/Cognitive_Router_Dynamic/agent_template_backend/README.md).
+
+#### 33.17. Expected Benefits
 
 Adopting the `Tuning-Performance` capabilities can provide:
 
@@ -11908,3 +11955,11 @@ A specialized agent can orchestrate other agents using the canonical backend run
 The orchestrator template starts directly, without preparation; both child profiles share the original backend on port 8000. See the guide for the process-wide MCP identity limitation.
 
 [PT-BR — Orquestração de agentes](docs/features/pt-BR/19_agent_orchestration.md)
+## Cognitive Router documentation
+
+- [Developer guide](docs/developer/en/18_cognitive_router.md)
+- [Feature reference](docs/features/en/20_cognitive_router.md)
+- [SPEC-023](specs/SPEC-023-Cognitive-Router-Optional-Orchestration.md)
+- [SPEC-024](specs/SPEC-024-Cognitive-Dynamic-Execution-Mode.md)
+
+The Atlas and object/class catalog are distributed separately from the framework package.

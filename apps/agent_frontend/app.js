@@ -120,6 +120,41 @@ function buildBusinessContext(session, messageId) {
     metadata: { frontend: "agent_frontend", version: "business-context-v2" },
   };
 }
+function isEnterpriseMode() { return val("routingMode") === "enterprise"; }
+function selectedAgent() { return val("agent"); }
+function updateRoutingMode() {
+  const enterprise = isEnterpriseMode();
+  const agent = document.getElementById("agent");
+  if (!agent) return;
+  agent.disabled = enterprise;
+  if (enterprise) agent.value = "";
+  const session = document.getElementById("session");
+  if (enterprise && session && (!session.value || session.value.includes(":telecom_contas") || session.value.includes(":retail_orders"))) {
+    session.value = "global:" + uuid();
+  }
+}
+function showRouteDiagnostics(data, request) {
+  const box = document.getElementById("routeDiagnostics");
+  const output = document.getElementById("routeDiagnosticsText");
+  if (!box || !output) return;
+  const metadata = data?.metadata || {};
+  const route = metadata.route_decision || data?.route_decision || {};
+  const selected = metadata.active_agent || metadata.selected_agent || data?.agent_id || route.agent || route.route || "não informado";
+  output.textContent = [
+    `modo enviado: ${request.routing_mode}`,
+    `agente fixado no request: ${request.agent_id || "não"}`,
+    `agente retornado: ${selected}`,
+    `execution_mode: ${metadata.execution_mode || data?.execution_mode || "não informado"}`,
+    `protocolo cognitivo: ${metadata.cognitive_protocol || metadata.protocol || "não informado"}`,
+  ].join("\n");
+  box.hidden = false;
+}
+
+document.getElementById("routingMode")?.addEventListener("change", updateRoutingMode);
+document.getElementById("agent")?.addEventListener("change", () => {
+  if (isEnterpriseMode()) document.getElementById("agent").value = "";
+});
+updateRoutingMode();
 function syncDomainAliases(payload, businessContext) {
   if (val("agent") === "retail_orders") {
     payload.customer_id = businessContext.customer_key; payload.order_id = businessContext.contract_key;
@@ -131,6 +166,10 @@ function syncDomainAliases(payload, businessContext) {
 function normalizeSessionId(value) {
   if (!value) return uuid();
   const parts = value.split(":"); return parts[parts.length - 1];
+}
+function sessionForRequest(value) {
+  const normalized = normalizeSessionId(value);
+  return isEnterpriseMode() ? `global:${normalized}` : normalized;
 }
 function connectSSE(backend, sessionId) {
   if (!backend || !sessionId) return;
@@ -163,26 +202,34 @@ form.addEventListener("submit", async (event) => {
   addUserMessage(text); input.value = "";
   const backend = val("backend").replace(/\/$/, "");
   const channel = val("channel");
-  const session = normalizeSessionId(val("session"));
+  const session = sessionForRequest(val("session"));
   const messageId = uuid();
   const tenantId = val("tenant") || "default";
-  const agentId = val("agent") || "telecom_contas";
+  const enterpriseMode = isEnterpriseMode();
+  const agentId = enterpriseMode ? "" : (selectedAgent() || "telecom_contas");
+  const routingMode = enterpriseMode ? "enterprise" : "fixed";
   document.getElementById("session").value = session;
   const businessContext = buildBusinessContext(session, messageId);
-  const commonContext = { channel_id: "browser", tenant_id: tenantId, agent_id: agentId, business_context: businessContext };
+  const commonContext = { channel_id: "browser", tenant_id: tenantId, business_context: businessContext, routing_mode: routingMode };
+  if (agentId) commonContext.agent_id = agentId;
   const payload = channel === "voice"
-    ? { transcript: text, session_id: session, ani: businessContext.customer_key, message_id: messageId, tenant_id: tenantId, agent_id: agentId, context: commonContext }
-    : { message: text, text, session_id: session, user_id: businessContext.customer_key || "web-user", message_id: messageId, tenant_id: tenantId, agent_id: agentId, context: commonContext };
+    ? { transcript: text, session_id: session, ani: businessContext.customer_key, message_id: messageId, tenant_id: tenantId, context: commonContext }
+    : { message: text, text, session_id: session, user_id: businessContext.customer_key || "web-user", message_id: messageId, tenant_id: tenantId, context: commonContext };
+  if (agentId) payload.agent_id = agentId;
   syncDomainAliases(payload, businessContext);
-  if (document.getElementById("useSse")?.checked) connectSSE(backend, session);
+  if (document.getElementById("useSse")?.checked && !enterpriseMode) connectSSE(backend, session);
   try {
     status("Enviando mensagem");
-    const response = await fetch(`${backend}/gateway/message`, { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ channel, tenant_id: tenantId, agent_id: agentId, payload }) });
+    const envelope = { channel, tenant_id: tenantId, payload };
+    if (agentId) envelope.agent_id = agentId;
+    const response = await fetch(`${backend}/gateway/message`, { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify(envelope) });
     if (!response.ok) throw new Error(`${response.status} ${response.statusText}`);
     const data = await response.json();
     const returnedSessionId = data.session_id || session;
     currentSessionId = returnedSessionId;
     document.getElementById("session").value = returnedSessionId;
+    if (document.getElementById("useSse")?.checked && enterpriseMode) connectSSE(backend, returnedSessionId);
+    showRouteDiagnostics(data, { routing_mode: routingMode, agent_id: agentId });
     renderAgentResponse(data);
     status("Resposta recebida");
   } catch (error) {

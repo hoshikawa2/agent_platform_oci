@@ -1,0 +1,65 @@
+version: 1
+
+# Arquivo opcional da aplicação. A ausência mantém o comportamento dos
+# templates anteriores e as políticas legadas declaradas em tools.yaml.
+defaults:
+  operation_type: read_only
+  require_confirmation: false
+
+tool_policies:
+  cancelar_pedido:
+    operation_type: transactional
+    require_confirmation: true
+    requires: [order_id]
+    pre_validation:
+      enabled: true
+      tool: validar_cancelamento_pedido
+      fail_open: false
+
+
+  solicitar_troca:
+    operation_type: transactional
+    require_confirmation: true
+
+  solicitar_devolucao:
+    operation_type: transactional
+    require_confirmation: true
+    requires: [order_id, reason]
+    execution:
+      mode: workflow
+      workflow: devolucao_pedido
+      version: active
+
+# Exemplo para uma operação real que só pode executar após confirmação:
+#  cancelar_servico:
+#    operation_type: transactional
+#    require_confirmation: true
+
+  concluir_checkout:
+    operation_type: transactional
+    require_confirmation: true
+    requires: [cart_id, amount]
+    execution:
+      mode: saga
+      workflow: checkout_saga
+      version: active
+  reserve_inventory:
+    operation_type: transactional
+    require_confirmation: true
+    requires: [cart_id, idempotency_key]
+  release_inventory:
+    operation_type: internal
+    require_confirmation: false
+    requires: [reservation_id, idempotency_key]
+  charge_payment:
+    operation_type: transactional
+    require_confirmation: true
+    requires: [cart_id, amount, idempotency_key]
+  refund_payment:
+    operation_type: internal
+    require_confirmation: false
+    requires: [payment_id, idempotency_key]
+  validate_checkout:
+    operation_type: internal
+    require_confirmation: false
+    requires: [cart_id]

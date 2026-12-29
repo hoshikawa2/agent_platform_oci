@@ -55,6 +55,12 @@ Se algo não está funcionando, use **Buscar pelo problema** abaixo.
 
 ### Buscar pela funcionalidade
 
+### [18 - Cognitive Router](./18_cognitive_router.md)
+
+**O que é:** camada opcional para planejar topologias allowlisted depois da decisão enterprise, com modos controlado e dinâmico.
+
+**Use quando:** precisar compor especialistas, fan-out, debate ou revisão iterativa; para operações transacionais, mantenha o modo controlado e os workflows determinísticos.
+
 ### [01 — Arquitetura e Conceitos](./01_architecture_and_concepts.md)
 
 **O que é:** visão dos componentes, contratos e limites de responsabilidade.

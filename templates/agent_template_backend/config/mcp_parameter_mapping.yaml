@@ -79,8 +79,6 @@ mcp_parameter_mapping:
     solicitar_troca:
       map:
         session_key: session_id
-      defaults:
-        reason: Solicitação aberta pelo atendimento conversacional.
       extract:
         order_id:
           from: message
@@ -94,8 +92,6 @@ mcp_parameter_mapping:
     solicitar_devolucao:
       map:
         session_key: session_id
-      defaults:
-        reason: Solicitação aberta pelo atendimento conversacional.
       extract:
         order_id:
           from: message

@@ -97,6 +97,57 @@ tools:
     - rastreamento
     - transportadora
     - previsão
+    - onde está o pedido
+    - onde esta o pedido
+    - onde está meu pedido
+    - onde esta meu pedido
+    - onde está o meu pedido
+    - onde esta o meu pedido
+    - onde ele está
+    - onde ele esta
+    - cadê o pedido
+    - cade o pedido
+    - cadê meu pedido
+    - cade meu pedido
+    - localização do pedido
+    - localizacao do pedido
+    - localizar pedido
+    - acompanhar pedido
+    - quem tá trazendo
+    - quem ta trazendo
+    - quem está trazendo
+    - quem esta trazendo
+    - quem traz
+    - quem entrega
+    - quem vai entregar
+    - quem está entregando
+    - quem esta entregando
+    - quando chega
+    - quando ele chega
+    - quando o pedido chega
+    - quando vai chegar
+    - quando será entregue
+    - quando sera entregue
+    - data prevista
+    - data de chegada
+    - prazo para chegar
+    - quanto tempo falta para chegar
+    - e o código
+    - e o codigo
+    - qual o código
+    - qual o codigo
+    - qual é o código
+    - qual e o codigo
+    - último evento
+    - ultimo evento
+    - última atualização
+    - ultima atualizacao
+    - histórico de movimentação
+    - historico de movimentacao
+    - movimentação do pedido
+    - movimentacao do pedido
+    - por onde anda o pedido
+    - por onde anda meu pedido
   validar_cancelamento_pedido:
     description: Pre-valida cancelamento do pedido sem executar efeitos transacionais.
     mcp_server: retail

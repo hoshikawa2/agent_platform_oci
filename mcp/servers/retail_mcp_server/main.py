@@ -14,7 +14,7 @@ class ToolCall(BaseModel):
 
 TOOLS = {
     "consultar_pedido": {
-        "description": "Consulta pedido de varejo por order_id/customer_id.",
+        "description": "Consulta pedido de varejo por order_id; customer_id é contexto opcional.",
         "input_schema": {"order_id": "string", "customer_id": "string"},
     },
     "consultar_entrega": {
@@ -72,10 +72,34 @@ async def call_tool(call: ToolCall):
     if name not in TOOLS:
         return {"ok": False, "error": f"Tool não encontrada: {name}"}
 
+    # Dados mock não podem resolver parâmetros ausentes em nome do agente.
+    required = {
+        "consultar_pedido": ("order_id",),
+        "consultar_entrega": ("order_id",),
+        "validar_cancelamento_pedido": ("order_id",),
+        "cancelar_pedido": ("order_id",),
+        "solicitar_troca": ("order_id", "reason"),
+        "solicitar_devolucao": ("order_id", "reason"),
+    }
+    missing = [
+        field for field in required.get(name, ())
+        if not isinstance(args.get(field), str) or not args[field].strip()
+    ]
+    if missing:
+        return {
+            "ok": False,
+            "error": "Informe os parâmetros obrigatórios: " + ", ".join(missing),
+            "metadata": {
+                "server": "retail", "tool": name,
+                "error_code": "MISSING_REQUIRED_PARAMETERS",
+                "missing_parameters": missing,
+            },
+        }
+
     if name == "consultar_pedido":
         result = {
-            "order_id": args.get("order_id") or "PED-1001",
-            "customer_id": args.get("customer_id") or "CLIENTE-001",
+            "order_id": args["order_id"],
+            "customer_id": args.get("customer_id"),
             "status": "ENTREGUE" if str(args.get("order_id") or "").upper() in {"123", "PED-ENTREGUE"} else "EM_TRANSPORTE",
             "valor_total": 349.90,
             "itens": [
@@ -85,7 +109,7 @@ async def call_tool(call: ToolCall):
         }
     elif name == "consultar_entrega":
         result = {
-            "order_id": args.get("order_id") or "PED-1001",
+            "order_id": args["order_id"],
             "transportadora": "Entrega Express",
             "codigo_rastreio": "BR123456789",
             "previsao_entrega": "2026-06-03",
@@ -95,7 +119,7 @@ async def call_tool(call: ToolCall):
             ],
         }
     elif name == "validar_cancelamento_pedido":
-        order_id = str(args.get("order_id") or "PED-1001").upper()
+        order_id = str(args["order_id"]).upper()
         if order_id in {"123", "PED-ENTREGUE"}:
             result = {
                 "eligible": False,
@@ -114,21 +138,21 @@ async def call_tool(call: ToolCall):
     elif name == "cancelar_pedido":
         result = {
             "protocolo": "CANCEL-2026-001",
-            "order_id": args.get("order_id") or "PED-1001",
+            "order_id": args["order_id"],
             "status": "CANCELAMENTO_SOLICITADO",
             "orientacao": "Cancelamento registrado para processamento.",
         }
     elif name == "solicitar_troca":
         result = {
             "protocolo": "TROCA-2026-001",
-            "order_id": args.get("order_id") or "PED-1001",
+            "order_id": args["order_id"],
             "status": "ABERTO",
             "orientacao": "Aguarde instruções de postagem no e-mail cadastrado.",
         }
     elif name == "solicitar_devolucao":
         result = {
             "protocolo": "DEV-2026-001",
-            "order_id": args.get("order_id") or "PED-1001",
+            "order_id": args["order_id"],
             "status": "ABERTO",
             "orientacao": "Solicitação registrada para análise conforme política de devolução.",
         }
